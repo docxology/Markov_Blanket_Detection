@@ -399,6 +399,10 @@ class DynamicMarkovBlanket(MarkovBlanket):
         
         # Update correlation matrix for lagged data
         self.lagged_corr_matrix = np.corrcoef(self.lagged_data.values, rowvar=False)
+
+        # Independence tests over the lagged columns (indices >= n_vars refer to
+        # lagged variables, which the base-class test treats as out of range)
+        self._lagged_detector = MarkovBlanket(self.lagged_data, alpha=self.alpha)
     
     def detect_dynamic_blanket(self, target_idx: int, current_only: bool = False) -> Dict[str, Dict[str, List[int]]]:
         """
@@ -442,7 +446,7 @@ class DynamicMarkovBlanket(MarkovBlanket):
                 lagged_var_idx = i + self.n_vars  # Index in the lagged representation
                 
                 # Test if current target is independent of lagged variable
-                p_val, is_independent = self._conditional_independence_test(target_idx, lagged_var_idx)
+                p_val, is_independent = self._lagged_detector._conditional_independence_test(target_idx, lagged_var_idx)
                 
                 if not is_independent:
                     # If not independent, it's a temporal parent
@@ -454,7 +458,7 @@ class DynamicMarkovBlanket(MarkovBlanket):
                     continue
                     
                 # Test if current variable is independent of lagged target
-                p_val, is_independent = self._conditional_independence_test(i, lagged_target_idx)
+                p_val, is_independent = self._lagged_detector._conditional_independence_test(i, lagged_target_idx)
                 
                 if not is_independent:
                     # If not independent, it's a temporal child
@@ -468,7 +472,7 @@ class DynamicMarkovBlanket(MarkovBlanket):
                         
                     # Test if lagged variable affects the child
                     lagged_var_idx = i + self.n_vars
-                    p_val, is_independent = self._conditional_independence_test(child, lagged_var_idx)
+                    p_val, is_independent = self._lagged_detector._conditional_independence_test(child, lagged_var_idx)
                     
                     if not is_independent and i not in l_spouses:
                         l_spouses.append(i)
