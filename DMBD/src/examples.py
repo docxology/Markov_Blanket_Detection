@@ -22,7 +22,8 @@ def generate_synthetic_data(
     n_vars: int = 10, 
     causal_density: float = 0.3,
     temporal: bool = False, 
-    n_time_points: int = 10
+    n_time_points: int = 10,
+    temporal_strength: float = 0.5
 ) -> pd.DataFrame:
     """
     Generate synthetic data for testing DMBD.
@@ -31,8 +32,12 @@ def generate_synthetic_data(
         n_samples: Number of samples to generate
         n_vars: Number of variables
         causal_density: Density of causal connections
-        temporal: Whether to include temporal dependencies
+        temporal: Whether to generate time-indexed data. Each time slice has
+            ``n_samples`` rows (independent units, paired across slices by row
+            order) and every variable also depends on its own previous value.
         n_time_points: Number of time points for temporal data
+        temporal_strength: Autoregressive weight of each variable on its own
+            value at the previous time point (temporal data only)
         
     Returns:
         DataFrame with synthetic data
@@ -63,12 +68,17 @@ def generate_synthetic_data(
             start_idx = t * n_samples
             end_idx = (t + 1) * n_samples
             
-            # Base features (independent)
+            # Each variable's own value at t-1 (zero at the first slice)
+            previous = (data[start_idx - n_samples:start_idx, 1:] if t > 0
+                        else np.zeros((n_samples, n_vars)))
+
+            # Base features (no contemporaneous parents)
             for i in range(n_vars):
                 if np.sum(adj_matrix[:, i]) == 0:  # No parents
-                    data[start_idx:end_idx, i + 1] = np.random.randn(n_samples)
-            
-            # Dependent features
+                    data[start_idx:end_idx, i + 1] = (temporal_strength * previous[:, i]
+                                                      + np.random.randn(n_samples))
+
+            # Dependent features (in topological order: adj_matrix is upper triangular)
             for i in range(n_vars):
                 if np.sum(adj_matrix[:, i]) > 0:  # Has parents
                     parents = np.where(adj_matrix[:, i])[0]
@@ -77,8 +87,10 @@ def generate_synthetic_data(
                     parent_values = data[start_idx:end_idx, parents + 1]
                     weights = np.random.randn(len(parents))
                     
-                    # Compute weighted sum of parents + noise
-                    data[start_idx:end_idx, i + 1] = parent_values @ weights + 0.5 * np.random.randn(n_samples)
+                    # Weighted sum of parents, own past, and noise
+                    data[start_idx:end_idx, i + 1] = (parent_values @ weights
+                                                      + temporal_strength * previous[:, i]
+                                                      + 0.5 * np.random.randn(n_samples))
         
         # Create column names
         columns = ['time'] + [f'X{i}' for i in range(n_vars)]
@@ -132,6 +144,7 @@ def basic_markov_blanket_example() -> None:
     print(f"  Parents: {results['markov_blanket']['parents']}")
     print(f"  Children: {results['markov_blanket']['children']}")
     print(f"  Spouses: {results['markov_blanket']['spouses']}")
+    print(f"  Undirected (direction not identified): {results['markov_blanket']['undirected']}")
     print(f"  Total Blanket Size: {results['markov_blanket']['blanket_size']}")
     
     print("\nCognitive Structures:")
@@ -188,6 +201,7 @@ def dynamic_markov_blanket_example() -> None:
         print(f"    Parents: {components['parents']}")
         print(f"    Children: {components['children']}")
         print(f"    Spouses: {components['spouses']}")
+        print(f"    Undirected: {components['undirected']}")
     
     # Print temporal cognitive structures
     print("\nTemporal Cognitive Structures:")

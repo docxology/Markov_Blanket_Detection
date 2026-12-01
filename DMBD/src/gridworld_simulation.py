@@ -438,7 +438,8 @@ def generate_gridworld_data(
     radius: float = 10.0,
     sigma: float = 2.0,
     use_torch: bool = True,
-    output_dir: str = 'output/gridworld'
+    output_dir: str = 'output/gridworld',
+    create_animation: bool = True
 ) -> Dict[str, Any]:
     """
     Generate gridworld data for DMBD analysis.
@@ -457,9 +458,11 @@ def generate_gridworld_data(
         sigma: Standard deviation of the Gaussian blur
         use_torch: Whether to use PyTorch for computations
         output_dir: Directory to save outputs
-        
+        create_animation: Whether to render the MP4 animation (needs ffmpeg)
+
     Returns:
-        Dictionary with paths to generated outputs
+        Dictionary with paths to generated outputs; ``animation_path`` is
+        ``None`` when the animation is skipped
     """
     # Create output directory
     os.makedirs(output_dir, exist_ok=True)
@@ -489,9 +492,11 @@ def generate_gridworld_data(
     simulation.save_to_csv(df_path)
     
     # Create animation
-    print("Creating animation...")
-    animation_path = os.path.join(output_dir, 'gridworld_animation.mp4')
-    simulation.create_animation(animation_path)
+    animation_path = None
+    if create_animation:
+        print("Creating animation...")
+        animation_path = os.path.join(output_dir, 'gridworld_animation.mp4')
+        simulation.create_animation(animation_path)
     
     # Save a frame
     print("Saving example frame...")

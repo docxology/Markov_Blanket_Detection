@@ -10,7 +10,7 @@ of the evolving blanket partitions over time.
 Usage:
     python run_gridworld_analysis.py [--grid-size 30 30] [--time-points 100] 
         [--radius 10.0] [--sigma 2.0] [--threshold 0.1] [--output-dir output/gridworld_analysis]
-        [--use-torch]
+        [--no-use-torch] [--skip-animation] [--quick-mode]
 """
 
 import os
@@ -74,9 +74,10 @@ def parse_args():
     )
     
     parser.add_argument(
-        '--use-torch', 
-        action='store_true',
-        help='Use PyTorch for computations (default: True)'
+        '--use-torch',
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help='Use PyTorch for computations (default: enabled; --no-use-torch to disable)'
     )
     
     parser.add_argument(
@@ -145,7 +146,8 @@ def main():
             sigma=args.sigma,
             threshold=args.threshold,
             output_dir=args.output_dir,
-            use_torch=args.use_torch
+            use_torch=args.use_torch,
+            skip_animation=args.skip_animation
         )
         
         # Print successful completion

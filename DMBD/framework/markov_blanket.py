@@ -1,558 +1,694 @@
 """
-Module for Markov Blanket detection in static and dynamic data.
+Markov blanket detection for static and time-indexed numerical data.
+
+Static detection
+----------------
+:class:`MarkovBlanket` learns a graph over all columns with a constraint-based
+procedure and reads each target's blanket off that graph:
+
+1. **Conditional-independence (CI) test.** Gaussian partial correlation with
+   Fisher's z-transform, ``z = atanh(r) * sqrt(n - |S| - 3)`` (Fisher 1921),
+   computed from the inverse of the correlation sub-matrix. This is the test
+   used by the PC algorithm for linear-Gaussian data (Kalisch & Bühlmann 2007).
+2. **Skeleton.** The order-independent *PC-stable* adjacency search (Colombo &
+   Maathuis 2014): an edge ``i - j`` is removed as soon as some conditioning set
+   ``S`` drawn from the current neighbours of ``i`` or ``j`` renders them
+   independent, and ``S`` is stored as their separating set.
+3. **Orientation.** Each unshielded triple ``i - k - j`` is classified as a
+   collider ``i -> k <- j`` when ``k`` is absent from the separating set of
+   ``i`` and ``j`` (Verma & Pearl 1990). Which separating set to consult is
+   set by ``collider_rule``: ``'maxp'`` (default) re-tests every subset of the
+   final neighbourhoods of ``i`` and ``j`` and uses the one with the largest
+   p-value (Ramsey 2016); ``'majority'`` orients a collider when ``k`` is in
+   fewer than half of the separating subsets (Colombo & Maathuis 2014);
+   ``'conservative'`` orients only when ``k`` is in none of them (Ramsey,
+   Zhang & Spirtes 2006); ``'sepset'`` uses the first set found by the
+   skeleton search (classic PC, order-dependent). Meek's rules R1-R3
+   (Meek 1995) then propagate orientations. Conflicting collider proposals
+   leave the edge undirected and are recorded.
+
+The result is an estimate of the CPDAG (the Markov equivalence class).
+Observational data identify the blanket *membership* of a target (its
+neighbours plus the other parents of its children) but, in general, not the
+direction of every edge. Edges whose direction is not identified are reported
+as ``undirected`` rather than being guessed as parents or children.
+
+Dynamic detection
+-----------------
+:class:`DynamicMarkovBlanket` additionally stacks each time slice with its
+``lag`` predecessors. Lagged edges are oriented by temporal precedence. By
+default (``lag_conditioning='past'``) each lagged test conditions on every
+other lagged column, i.e. a Granger-style test of whether ``x_{t-k}`` carries
+information about ``y_t`` beyond the rest of the observed past (Granger 1969).
+``lag_conditioning='pairwise'`` reproduces unconditioned pairwise tests.
+
+All tests assume approximately linear-Gaussian dependence, exchangeable rows
+within each analysis, causal sufficiency, and faithfulness. None of these is
+checked by the code.
 """
 
 import itertools
+import warnings
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import pandas as pd
 import torch
 from scipy import stats
-from typing import Tuple, List, Dict, Union, Optional, Any
 
+DataLike = Union[pd.DataFrame, torch.Tensor, np.ndarray]
+
+#: Role keys reported for every time key by the detectors.
+ROLE_KEYS = ('parents', 'children', 'spouses', 'undirected')
+
+#: Supported rules for classifying unshielded triples as colliders.
+COLLIDER_RULES = ('maxp', 'majority', 'conservative', 'sepset')
+
+
+# ---------------------------------------------------------------------------
+# Statistical helpers
+# ---------------------------------------------------------------------------
+
+def _as_frame(data: DataLike) -> Tuple[pd.DataFrame, torch.Tensor]:
+    """Return ``(DataFrame, float32 tensor)`` views of ``data``."""
+    if isinstance(data, torch.Tensor):
+        return pd.DataFrame(data.detach().cpu().numpy()), data
+    if isinstance(data, np.ndarray):
+        data = pd.DataFrame(data)
+    if isinstance(data, pd.DataFrame):
+        # ascontiguousarray: column-permuted frames can yield negative strides,
+        # which torch.tensor rejects.
+        values = np.ascontiguousarray(data.to_numpy(dtype=float))
+        return data, torch.tensor(values, dtype=torch.float32)
+    raise TypeError("data must be a pandas DataFrame, NumPy array, or PyTorch tensor")
+
+
+def safe_correlation_matrix(values: np.ndarray) -> np.ndarray:
+    """Pearson correlation matrix that tolerates constant columns.
+
+    A constant column carries no information about any other column, so its
+    off-diagonal correlations are set to zero instead of NaN.
+
+    Raises:
+        ValueError: If ``values`` is not two-dimensional or is not finite.
+    """
+    values = np.asarray(values, dtype=float)
+    if values.ndim != 2:
+        raise ValueError("expected a two-dimensional array of observations")
+    if not np.all(np.isfinite(values)):
+        raise ValueError("data contain NaN or infinite values; impute or drop them first")
+    n_vars = values.shape[1]
+    if values.shape[0] < 2:
+        return np.eye(n_vars)
+    centred = values - values.mean(axis=0)
+    scale = np.sqrt((centred ** 2).sum(axis=0))
+    constant = scale <= 1e-12 * max(1.0, float(np.abs(values).max()))
+    scale[constant] = 1.0
+    standardised = centred / scale
+    corr = standardised.T @ standardised
+    corr[constant, :] = 0.0
+    corr[:, constant] = 0.0
+    np.fill_diagonal(corr, 1.0)
+    return np.clip(corr, -1.0, 1.0)
+
+
+def partial_correlation(corr: np.ndarray, i: int, j: int,
+                        cond: Sequence[int] = ()) -> float:
+    """Partial correlation of ``i`` and ``j`` given ``cond`` from a correlation matrix.
+
+    Computed from the (pseudo-)inverse of the correlation sub-matrix over
+    ``[i, j, *cond]``: ``r = -P[0, 1] / sqrt(P[0, 0] * P[1, 1])``.
+    """
+    if len(cond) == 0:
+        return float(corr[i, j])
+    idx = [i, j, *cond]
+    precision = np.linalg.pinv(corr[np.ix_(idx, idx)], hermitian=True)
+    denom = precision[0, 0] * precision[1, 1]
+    if not np.isfinite(denom) or denom <= 0:
+        return 0.0
+    return float(np.clip(-precision[0, 1] / np.sqrt(denom), -1.0, 1.0))
+
+
+def fisher_z_pvalue(r: float, n_samples: int, n_cond: int) -> float:
+    """Two-sided p-value for ``H0: rho = 0`` via Fisher's z-transform.
+
+    Uses ``n_samples - n_cond - 3`` degrees of freedom. When fewer than one
+    degree of freedom remains, the data carry no evidence against
+    independence and ``1.0`` is returned.
+    """
+    dof = n_samples - n_cond - 3
+    if dof < 1 or not np.isfinite(r):
+        return 1.0
+    r = float(np.clip(r, -1.0 + 1e-12, 1.0 - 1e-12))
+    z = np.arctanh(r) * np.sqrt(dof)
+    return float(2.0 * stats.norm.sf(abs(z)))
+
+
+# ---------------------------------------------------------------------------
+# Graph helpers (CPDAG encoded as a 0/1 mark matrix)
+# ---------------------------------------------------------------------------
+# G[i, j] == 1 and G[j, i] == 0  ->  i -> j
+# G[i, j] == 1 and G[j, i] == 1  ->  i - j (undirected)
+# G[i, j] == 0 and G[j, i] == 0  ->  not adjacent
+
+def _directed(G: np.ndarray, a: int, b: int) -> bool:
+    return bool(G[a, b] and not G[b, a])
+
+
+def _undirected(G: np.ndarray, a: int, b: int) -> bool:
+    return bool(G[a, b] and G[b, a])
+
+
+def _adjacent(G: np.ndarray, a: int, b: int) -> bool:
+    return bool(G[a, b] or G[b, a])
+
+
+def apply_meek_rules(G: np.ndarray) -> np.ndarray:
+    """Apply Meek's orientation rules R1-R3 until no edge changes (in place)."""
+    p = G.shape[0]
+    changed = True
+    while changed:
+        changed = False
+        for a, b in itertools.permutations(range(p), 2):
+            if not _undirected(G, a, b):
+                continue
+            others = [c for c in range(p) if c not in (a, b)]
+            # R1: c -> a - b, c and b non-adjacent  =>  a -> b
+            orient = any(_directed(G, c, a) and not _adjacent(G, c, b) for c in others)
+            # R2: a -> c -> b and a - b  =>  a -> b
+            orient = orient or any(_directed(G, a, c) and _directed(G, c, b) for c in others)
+            # R3: a - c -> b, a - d -> b, c and d non-adjacent  =>  a -> b
+            if not orient:
+                mids = [c for c in others if _undirected(G, a, c) and _directed(G, c, b)]
+                orient = any(not _adjacent(G, c, d)
+                             for c, d in itertools.combinations(mids, 2))
+            if orient:
+                G[b, a] = 0
+                changed = True
+    return G
+
+
+# ---------------------------------------------------------------------------
+# Static detector
+# ---------------------------------------------------------------------------
 
 class MarkovBlanket:
     """
-    Class for detecting Markov Blankets in data.
-    
-    A Markov Blanket of a node X consists of:
-    - Parents: Direct causes of X
-    - Children: Direct effects of X
-    - Spouses: Other direct causes of X's children
-    
-    This class provides methods to detect these components using
-    conditional independence tests.
+    Detect Markov blankets in numerical data.
+
+    In a directed acyclic graph the Markov blanket of a node consists of its
+    parents, its children, and the other parents of its children (spouses);
+    conditioning on it renders the node independent of every other variable
+    (Pearl 1988). This class estimates that blanket from data as described in
+    the module docstring.
+
+    Args:
+        data: Observations with one row per sample and one column per variable.
+        alpha: Significance level for each conditional-independence test.
+        max_cond_size: Largest conditioning set tried by the skeleton search.
+            ``None`` lets the search grow until no larger set is available,
+            capped at ``n_samples - 4`` so every test keeps at least one degree
+            of freedom. Lower it to bound run time on dense graphs.
+        collider_rule: How unshielded triples are classified; one of
+            ``'maxp'`` (default), ``'majority'``, ``'conservative'`` or
+            ``'sepset'`` (see the module docstring).
     """
-    
-    def __init__(self, data: Union[pd.DataFrame, torch.Tensor], alpha: float = 0.05):
-        """
-        Initialize the MarkovBlanket detector.
-        
-        Args:
-            data: Input data as DataFrame or Tensor
-            alpha: Significance level for independence tests
-        """
+
+    def __init__(self, data: DataLike, alpha: float = 0.05,
+                 max_cond_size: Optional[int] = None,
+                 collider_rule: str = 'maxp'):
+        if not 0.0 < alpha < 1.0:
+            raise ValueError("alpha must lie strictly between 0 and 1")
+        if max_cond_size is not None and max_cond_size < 0:
+            raise ValueError("max_cond_size must be non-negative or None")
+        if collider_rule not in COLLIDER_RULES:
+            raise ValueError(f"collider_rule must be one of {COLLIDER_RULES}")
         self.alpha = alpha
-        
-        # Convert tensor to DataFrame if needed
-        if isinstance(data, torch.Tensor):
-            self.data = pd.DataFrame(data.numpy())
-            self.tensor_data = data
-        else:
-            self.data = data
-            self.tensor_data = torch.tensor(data.values, dtype=torch.float32)
-        
-        # Compute correlation matrix for quick independence tests
-        self.corr_matrix = np.corrcoef(self.data.values, rowvar=False)
-        self.n_vars = self.data.shape[1]
-        
-        # Store variable names
-        if isinstance(data, pd.DataFrame) and data.columns is not None:
-            self.var_names = data.columns
+        self.max_cond_size = max_cond_size
+        self.collider_rule = collider_rule
+        self.data, self.tensor_data = _as_frame(data)
+        values = self.data.to_numpy(dtype=float)
+        self.n_samples, self.n_vars = values.shape
+        self.corr_matrix = safe_correlation_matrix(values)
+
+        if isinstance(data, pd.DataFrame):
+            self.var_names = list(data.columns)
         else:
             self.var_names = [f'X{i}' for i in range(self.n_vars)]
-    
-    def _conditional_independence_test(self, x_idx: int, y_idx: int, 
-                                      z_indices: Optional[List[int]] = None) -> Tuple[float, bool]:
+
+        self.n_ci_tests = 0
+        self._structure: Optional[Dict[str, Any]] = None
+
+    # -- conditional independence -------------------------------------------------
+
+    def _check_index(self, idx: int) -> None:
+        if not 0 <= idx < self.n_vars:
+            raise IndexError(
+                f"variable index {idx} is out of range for {self.n_vars} variables")
+
+    def _ci_pvalue(self, x_idx: int, y_idx: int,
+                   z_indices: Optional[Iterable[int]] = None) -> float:
+        """P-value of the partial-correlation test of ``x _||_ y | z``."""
+        cond = [] if z_indices is None else [int(z) for z in z_indices]
+        for idx in (x_idx, y_idx, *cond):
+            self._check_index(idx)
+        self.n_ci_tests += 1
+        r = partial_correlation(self.corr_matrix, x_idx, y_idx, cond)
+        return fisher_z_pvalue(r, self.n_samples, len(cond))
+
+    def _conditional_independence_test(self, x_idx: int, y_idx: int,
+                                       z_indices: Optional[List[int]] = None
+                                       ) -> Tuple[float, bool]:
         """
-        Perform conditional independence test between variables.
-        
+        Test whether two variables are conditionally independent.
+
         Args:
-            x_idx: Index of first variable
-            y_idx: Index of second variable
-            z_indices: Indices of conditioning variables
-            
+            x_idx: Index of the first variable.
+            y_idx: Index of the second variable.
+            z_indices: Indices of the conditioning variables (may be empty).
+
         Returns:
-            p_value: P-value of the test
-            is_independent: Boolean indicating independence
+            ``(p_value, is_independent)``; independence means the test fails
+            to reject ``H0: partial correlation = 0`` at level ``alpha``.
+
+        Raises:
+            IndexError: If any index is outside ``range(n_vars)``.
         """
-        # Ensure indices are within bounds
-        if x_idx >= self.n_vars or y_idx >= self.n_vars:
-            return 1.0, True  # Out of bounds, assume independence
-            
-        # Simple correlation test if no conditioning set
-        if z_indices is None or len(z_indices) == 0:
-            corr_val = self.corr_matrix[x_idx, y_idx]
-            # Fisher's z-transformation for correlation test
-            z_val = 0.5 * np.log((1 + corr_val) / (1 - corr_val + 1e-10))
-            std_err = 1 / np.sqrt(self.data.shape[0] - 3)
-            p_val = 2 * (1 - stats.norm.cdf(abs(z_val) / std_err))
-            return p_val, p_val > self.alpha
-        
-        # Partial correlation test with conditioning set
-        x_data = self.data.iloc[:, x_idx].values
-        y_data = self.data.iloc[:, y_idx].values
-        z_data = self.data.iloc[:, z_indices].values
-        
-        # Residualize x and y on z
-        x_resid = self._residualize(x_data, z_data)
-        y_resid = self._residualize(y_data, z_data)
-        
-        # Compute correlation between residuals
-        corr_val, p_val = stats.pearsonr(x_resid, y_resid)
-        
+        p_val = self._ci_pvalue(x_idx, y_idx, z_indices)
         return p_val, p_val > self.alpha
-    
-    def _residualize(self, target: np.ndarray, predictors: np.ndarray) -> np.ndarray:
+
+    # -- structure learning --------------------------------------------------------
+
+    def _max_order(self) -> int:
+        cap = self.n_vars - 2
+        if self.max_cond_size is not None:
+            cap = min(cap, self.max_cond_size)
+        return max(0, min(cap, self.n_samples - 4))
+
+    def _learn_skeleton(self) -> Tuple[np.ndarray, Dict[FrozenSet[int], FrozenSet[int]]]:
+        """PC-stable adjacency search; returns adjacency and separating sets."""
+        p = self.n_vars
+        adj = np.ones((p, p), dtype=bool)
+        np.fill_diagonal(adj, False)
+        sepsets: Dict[FrozenSet[int], FrozenSet[int]] = {}
+        max_order = self._max_order()
+
+        order = 0
+        while order <= max_order:
+            # PC-stable: neighbourhoods are frozen at the start of each level so
+            # the result does not depend on the order in which pairs are tested.
+            frozen = [np.flatnonzero(adj[i]) for i in range(p)]
+            testable = False
+            for i, j in itertools.combinations(range(p), 2):
+                if not adj[i, j]:
+                    continue
+                removed = False
+                for x, y in ((i, j), (j, i)):
+                    candidates = [int(k) for k in frozen[x] if k != y]
+                    if len(candidates) < order:
+                        continue
+                    testable = True
+                    for cond in itertools.combinations(candidates, order):
+                        if self._ci_pvalue(x, y, cond) > self.alpha:
+                            adj[i, j] = adj[j, i] = False
+                            sepsets[frozenset((i, j))] = frozenset(cond)
+                            removed = True
+                            break
+                    if removed:
+                        break
+            if not testable:
+                break
+            order += 1
+        return adj, sepsets
+
+    def _separating_sets(self, adj: np.ndarray, i: int, j: int
+                         ) -> List[Tuple[FrozenSet[int], float]]:
+        """Every subset of the final neighbourhoods of ``i`` or ``j`` that separates them.
+
+        Returns ``(subset, p_value)`` pairs for subsets up to the search's
+        maximum order whose test fails to reject independence.
         """
-        Residualize target variable on predictors.
-        
-        Args:
-            target: Target variable
-            predictors: Predictor variables
-            
+        found: Dict[FrozenSet[int], float] = {}
+        max_order = self._max_order()
+        for x, y in ((i, j), (j, i)):
+            pool = [int(k) for k in np.flatnonzero(adj[x]) if k != y]
+            for order in range(min(len(pool), max_order) + 1):
+                for cond in itertools.combinations(pool, order):
+                    key = frozenset(cond)
+                    if key in found:
+                        continue
+                    p_val = self._ci_pvalue(i, j, cond)
+                    if p_val > self.alpha:
+                        found[key] = p_val
+        return sorted(found.items(), key=lambda item: (-item[1], sorted(item[0])))
+
+    def _is_collider(self, adj: np.ndarray,
+                     sepsets: Dict[FrozenSet[int], FrozenSet[int]],
+                     i: int, k: int, j: int) -> Optional[bool]:
+        """Classify the unshielded triple ``i - k - j``; ``None`` means ambiguous."""
+        recorded = sepsets.get(frozenset((i, j)), frozenset())
+        if self.collider_rule == 'sepset':
+            return k not in recorded
+        candidates = self._separating_sets(adj, i, j)
+        if not candidates:
+            # Re-testing found no separating set among the final neighbours
+            # (possible after other edges were removed); fall back to the set
+            # recorded by the skeleton search.
+            return k not in recorded
+        if self.collider_rule == 'maxp':
+            return k not in candidates[0][0]
+        share = sum(k in cond for cond, _ in candidates) / len(candidates)
+        if self.collider_rule == 'majority':
+            return None if share == 0.5 else share < 0.5
+        # conservative
+        if share == 0.0:
+            return True
+        if share == 1.0:
+            return False
+        return None
+
+    def _orient(self, adj: np.ndarray,
+                sepsets: Dict[FrozenSet[int], FrozenSet[int]]
+                ) -> Tuple[np.ndarray, List[Tuple[int, int]], List[Tuple[int, int, int]]]:
+        """Orient unshielded colliders, then apply Meek's rules."""
+        p = self.n_vars
+        G = adj.astype(np.int8)
+        proposals = set()
+        ambiguous: List[Tuple[int, int, int]] = []
+        for k in range(p):
+            neighbours = [int(v) for v in np.flatnonzero(adj[k])]
+            for i, j in itertools.combinations(neighbours, 2):
+                if adj[i, j]:
+                    continue
+                verdict = self._is_collider(adj, sepsets, i, k, j)
+                if verdict is None:
+                    ambiguous.append((i, k, j))
+                elif verdict:
+                    proposals.add((i, k))
+                    proposals.add((j, k))
+        # Order-independent conflict handling: an edge proposed in both
+        # directions by different colliders stays undirected.
+        conflicts = sorted((a, b) for a, b in proposals if a < b and (b, a) in proposals)
+        for a, b in proposals:
+            if (b, a) not in proposals:
+                G[b, a] = 0
+        apply_meek_rules(G)
+        return G, conflicts, ambiguous
+
+    def learn_structure(self, refresh: bool = False) -> Dict[str, Any]:
+        """
+        Estimate the graph shared by every target (computed once and cached).
+
         Returns:
-            residuals: Residuals after regression
+            Dictionary with ``adjacency`` (bool matrix), ``cpdag`` (mark matrix:
+            ``cpdag[i, j] == 1 and cpdag[j, i] == 0`` encodes ``i -> j``; both
+            marks set encode an undirected edge), ``sepsets`` (separating sets
+            recorded by the skeleton search), ``conflicts`` (edges with
+            contradictory collider evidence), ``ambiguous_triples`` (unshielded
+            triples the collider rule could not classify), and ``n_ci_tests``.
         """
-        # Add constant term
-        if len(predictors.shape) == 1:
-            predictors = predictors.reshape(-1, 1)
-        
-        predictors_with_const = np.column_stack([np.ones(predictors.shape[0]), predictors])
-        
-        # Compute regression coefficients
-        try:
-            beta = np.linalg.lstsq(predictors_with_const, target, rcond=None)[0]
-            # Compute predicted values and residuals
-            predicted = predictors_with_const @ beta
-            residuals = target - predicted
-            return residuals
-        except np.linalg.LinAlgError:
-            # If singular matrix, return original target
-            return target
-    
+        if self._structure is None or refresh:
+            start = self.n_ci_tests
+            adj, sepsets = self._learn_skeleton()
+            cpdag, conflicts, ambiguous = self._orient(adj, sepsets)
+            self._structure = {
+                'adjacency': adj,
+                'cpdag': cpdag,
+                'sepsets': sepsets,
+                'conflicts': conflicts,
+                'ambiguous_triples': ambiguous,
+                'n_ci_tests': self.n_ci_tests - start,
+            }
+        return self._structure
+
+    # -- blanket queries -----------------------------------------------------------
+
+    def detect_roles(self, target_idx: int) -> Dict[str, List[int]]:
+        """
+        Report the target's blanket and the role of every member.
+
+        Returns:
+            Dictionary of sorted index lists: ``parents`` (``j -> target``),
+            ``children`` (``target -> j``), ``undirected`` (adjacent, direction
+            not identified), ``spouses`` (non-adjacent co-parents of an
+            oriented child), ``neighbors`` and ``blanket``.
+        """
+        self._check_index(target_idx)
+        G = self.learn_structure()['cpdag']
+        others = [j for j in range(self.n_vars) if j != target_idx]
+        parents = [j for j in others if _directed(G, j, target_idx)]
+        children = [j for j in others if _directed(G, target_idx, j)]
+        undirected = [j for j in others if _undirected(G, target_idx, j)]
+        spouses = sorted({
+            s for c in children for s in others
+            if s != c and _directed(G, s, c) and not _adjacent(G, s, target_idx)
+        })
+        neighbors = sorted(parents + children + undirected)
+        return {
+            'parents': parents,
+            'children': children,
+            'spouses': spouses,
+            'undirected': undirected,
+            'neighbors': neighbors,
+            'blanket': sorted(set(neighbors) | set(spouses)),
+        }
+
     def detect_blanket(self, target_idx: int) -> Tuple[List[int], List[int], List[int]]:
         """
-        Detect the Markov Blanket of a target variable.
-        
-        Args:
-            target_idx: Index of the target variable
-            
-        Returns:
-            parents: List of parent indices
-            children: List of children indices
-            spouses: List of spouse indices
+        Return the oriented ``(parents, children, spouses)`` of a target.
+
+        Neighbours whose direction is not identified from the data are **not**
+        in this tuple; use :meth:`detect_roles` or :meth:`classify_nodes`
+        (key ``undirected``) for the complete blanket.
         """
-        # Initialize empty lists for blanket components
-        parents = []
-        children = []
-        spouses = []
-        
-        # Step 1: Find potential parents and children (direct neighbors)
-        neighbors = []
-        for i in range(self.n_vars):
-            if i == target_idx:
-                continue
-                
-            # Test marginal independence
-            p_val, is_independent = self._conditional_independence_test(target_idx, i)
-            if is_independent:
-                continue
-
-            # Skeleton pruning: drop mediated neighbours whose dependence on
-            # the target is explained by a single other variable (e.g. a
-            # grandchild given its immediate cause) or by the full remaining
-            # conditioning set. A direct edge stays dependent under these tests.
-            mediated = False
-            for k in range(self.n_vars):
-                if k == target_idx or k == i:
-                    continue
-                _, indep_given_k = self._conditional_independence_test(
-                    target_idx, i, [k])
-                if indep_given_k:
-                    mediated = True
-                    break
-            if not mediated:
-                others = [j for j in range(self.n_vars)
-                          if j not in (target_idx, i)]
-                if others:
-                    _, indep_given_all = self._conditional_independence_test(
-                        target_idx, i, others)
-                    mediated = indep_given_all
-            if mediated:
-                continue
-
-            neighbors.append(i)
-        
-        # Step 2: Separate parents and children
-        for i in neighbors:
-            # Try to find a subset of neighbors that d-separates i from target
-            is_child = True
-            for j in neighbors:
-                if i == j:
-                    continue
-                
-                # Test if j blocks the path between target and i
-                _, is_independent = self._conditional_independence_test(target_idx, i, [j])
-                if is_independent:
-                    is_child = False
-                    break
-            
-            if is_child:
-                children.append(i)
-            else:
-                parents.append(i)
-        
-        # Step 3: Find spouses (other parents of the target's children).
-        # A candidate i must be connected to a child of the target and remain
-        # dependent on the target when conditioning on the child AND the other
-        # detected neighbors — conditioning on the child alone leaves a
-        # chain-induced correlation (target -> other child -> candidate) that
-        # falsely marks grandchildren's descendants as spouses.
-        for child in children:
-            cond_base = [j for j in neighbors if j != child]
-            for i in range(self.n_vars):
-                if i == target_idx or i in neighbors or i in spouses:
-                    continue
-                    
-                # Test if i is connected to child
-                p_val, is_independent = self._conditional_independence_test(child, i)
-                if not is_independent:
-                    # Test if i is a spouse: dependent on target given the
-                    # child and the remaining neighbor set (collider evidence)
-                    _, is_spouse_independent = self._conditional_independence_test(
-                        target_idx, i, [child] + cond_base)
-                    if not is_spouse_independent:
-                        spouses.append(i)
-        
-        return parents, children, spouses
+        roles = self.detect_roles(target_idx)
+        return roles['parents'], roles['children'], roles['spouses']
 
     def classify_nodes(self, target_idx: int) -> Dict[str, List[int]]:
         """
-        Classify nodes into internal, blanket, and external sets.
-        
-        Args:
-            target_idx: Index of the target variable
-            
+        Split variables into internal (the target), blanket, and external sets.
+
         Returns:
-            classifications: Dictionary with node classifications
+            Dictionary with ``internal``, ``blanket``, ``external`` and the role
+            lists ``parents``, ``children``, ``spouses``, ``undirected``.
         """
-        parents, children, spouses = self.detect_blanket(target_idx)
-        
-        # Combine all blanket components
-        blanket_nodes = list(set(parents + children + spouses))
-        
-        # All other nodes are external
-        external_nodes = [i for i in range(self.n_vars) 
-                         if i != target_idx and i not in blanket_nodes]
-        
+        roles = self.detect_roles(target_idx)
+        external = [i for i in range(self.n_vars)
+                    if i != target_idx and i not in roles['blanket']]
         return {
             'internal': [target_idx],
-            'blanket': blanket_nodes,
-            'external': external_nodes,
-            'parents': parents,
-            'children': children,
-            'spouses': spouses
+            'blanket': roles['blanket'],
+            'external': external,
+            'parents': roles['parents'],
+            'children': roles['children'],
+            'spouses': roles['spouses'],
+            'undirected': roles['undirected'],
         }
-    
+
+    # -- information measures -----------------------------------------------------
+
     def compute_mutual_information(self, x_idx: int, y_idx: int) -> float:
+        """Gaussian mutual information ``-0.5 * log(1 - r^2)`` in nats.
+
+        The value is exact for jointly Gaussian variables and a lower bound
+        on the mutual information of any pair with correlation ``r``.
         """
-        Compute mutual information between two variables.
-        
-        Args:
-            x_idx: Index of first variable
-            y_idx: Index of second variable
-            
-        Returns:
-            mi: Mutual information value
-        """
-        # Extract data
-        x = self.data.iloc[:, x_idx].values
-        y = self.data.iloc[:, y_idx].values
-        
-        # Compute correlation
-        corr = np.corrcoef(x, y)[0, 1]
-        
-        # Mutual information for Gaussian variables
-        mi = -0.5 * np.log(1 - corr**2 + 1e-10)
-        
-        return mi
-    
+        self._check_index(x_idx)
+        self._check_index(y_idx)
+        r = float(self.corr_matrix[x_idx, y_idx]) if x_idx != y_idx else 1.0
+        return float(-0.5 * np.log(max(1.0 - r * r, 1e-12)))
+
     def get_blanket_strength(self, target_idx: int) -> Dict[int, float]:
-        """
-        Compute the strength of connections in the Markov Blanket.
-        
-        Args:
-            target_idx: Index of the target variable
-            
-        Returns:
-            strengths: Dictionary mapping node indices to connection strengths
-        """
-        parents, children, spouses = self.detect_blanket(target_idx)
-        blanket_nodes = list(set(parents + children + spouses))
-        
-        strengths = {}
-        for node in blanket_nodes:
-            strengths[node] = self.compute_mutual_information(target_idx, node)
-            
-        return strengths
-    
+        """Gaussian mutual information between the target and each blanket member."""
+        return {node: self.compute_mutual_information(target_idx, node)
+                for node in self.detect_roles(target_idx)['blanket']}
+
     def get_var_name(self, idx: int) -> str:
-        """
-        Get the name of a variable by index.
-        
-        Args:
-            idx: Index of the variable
-            
-        Returns:
-            name: Name of the variable
-        """
+        """Name of the variable at ``idx``."""
         return self.var_names[idx]
 
 
+# ---------------------------------------------------------------------------
+# Dynamic detector
+# ---------------------------------------------------------------------------
+
 class DynamicMarkovBlanket(MarkovBlanket):
     """
-    Class for detecting Dynamic Markov Blankets in temporal data.
-    
-    Extends the MarkovBlanket class to handle time-varying data and
-    detect temporal dependencies.
+    Detect contemporaneous and lagged Markov-blanket structure in time-indexed data.
+
+    The contemporaneous (``current``) blanket is the static blanket of the
+    pooled rows. For each lag ``k`` in ``1..lag`` the detector reports:
+
+    * ``parents``: variables ``j`` with ``j_{t-k} -> target_t``;
+    * ``children``: variables ``i != target`` with ``target_{t-k} -> i_t``;
+    * ``spouses``: variables ``j != target`` with ``j_{t-k} -> i_t`` for some
+      lag-``k`` child ``i``;
+    * ``undirected``: always empty (lagged edges are oriented by time).
+
+    Args:
+        data: Observations. Rows that share a time value form one time slice.
+        time_column: Column holding the time stamp. Without one, every row is
+            its own successive time point.
+        lag: Number of previous time slices to stack (``>= 0``).
+        alpha: Significance level for each test.
+        max_cond_size: See :class:`MarkovBlanket`.
+        collider_rule: See :class:`MarkovBlanket`.
+        lag_conditioning: ``'past'`` (default) conditions each lagged test on
+            all other lagged columns; ``'pairwise'`` uses unconditioned tests.
     """
-    
-    def __init__(self, data: Union[pd.DataFrame, torch.Tensor], 
-                time_column: Optional[Union[str, int]] = None,
-                lag: int = 1, alpha: float = 0.05):
-        """
-        Initialize the DynamicMarkovBlanket detector.
-        
-        Args:
-            data: Input data as DataFrame or Tensor
-            time_column: Column name or index for time information
-            lag: Number of time lags to consider
-            alpha: Significance level for independence tests
-        """
-        self.lag = lag
+
+    def __init__(self, data: DataLike,
+                 time_column: Optional[Union[str, int]] = None,
+                 lag: int = 1, alpha: float = 0.05,
+                 max_cond_size: Optional[int] = None,
+                 lag_conditioning: str = 'past',
+                 collider_rule: str = 'maxp'):
+        if int(lag) != lag or lag < 0:
+            raise ValueError("lag must be a non-negative integer")
+        if lag_conditioning not in ('past', 'pairwise'):
+            raise ValueError("lag_conditioning must be 'past' or 'pairwise'")
+        self.lag = int(lag)
         self.time_column = time_column
-        
-        # Extract time information if provided
+        self.lag_conditioning = lag_conditioning
+
         if time_column is not None:
             if isinstance(data, pd.DataFrame):
                 if isinstance(time_column, str):
-                    self.time_values = data[time_column].values
+                    self.time_values = data[time_column].to_numpy()
                     data_no_time = data.drop(columns=[time_column])
                 else:
-                    self.time_values = data.iloc[:, time_column].values
+                    self.time_values = data.iloc[:, time_column].to_numpy()
                     data_no_time = data.drop(data.columns[time_column], axis=1)
-            else:
-                if isinstance(time_column, int):
-                    self.time_values = data[:, time_column].numpy()
-                    data_no_time = torch.cat([data[:, :time_column], data[:, time_column+1:]], dim=1)
-                else:
+            elif isinstance(data, torch.Tensor):
+                if not isinstance(time_column, int):
                     raise ValueError("For tensor data, time_column must be an integer index")
-        else:
-            # Assume sequential time if no time column
-            if isinstance(data, pd.DataFrame):
-                self.time_values = np.arange(len(data))
-                data_no_time = data
+                self.time_values = data[:, time_column].detach().cpu().numpy()
+                data_no_time = torch.cat([data[:, :time_column], data[:, time_column + 1:]], dim=1)
             else:
-                self.time_values = np.arange(data.shape[0])
-                data_no_time = data
-        
-        # Initialize parent class with data excluding time column
-        super().__init__(data_no_time, alpha)
-        
-        # Create lagged data representation
-        self._create_lagged_representation()
-    
-    def _create_lagged_representation(self):
-        """Create a lagged representation of the data for temporal analysis."""
-        # Get unique time points and sort them
-        unique_times = np.unique(self.time_values)
-        unique_times.sort()
-        
-        # Create mapping from time to index
-        time_to_idx = {t: i for i, t in enumerate(unique_times)}
-        
-        # Initialize lagged data
-        n_times = len(unique_times)
-        n_samples_per_time = sum(self.time_values == unique_times[0])
-        
-        # For simplicity, assume equal number of samples per time point
-        lagged_data = np.zeros((n_samples_per_time * (n_times - self.lag), 
-                               self.n_vars * (self.lag + 1)))
-        
-        # Fill lagged data
-        row_idx = 0
-        for t_idx in range(self.lag, n_times):
-            current_time = unique_times[t_idx]
-            current_mask = self.time_values == current_time
-            current_data = self.data.iloc[current_mask].values
-            
-            for lag_idx in range(self.lag + 1):
-                lag_time = unique_times[t_idx - lag_idx]
-                lag_mask = self.time_values == lag_time
-                lag_data = self.data.iloc[lag_mask].values
-                
-                # Add lagged data to representation
-                col_start = lag_idx * self.n_vars
-                col_end = (lag_idx + 1) * self.n_vars
-                lagged_data[row_idx:row_idx + len(current_data), col_start:col_end] = lag_data
-            
-            row_idx += len(current_data)
-        
-        # Create DataFrame for lagged data
-        lagged_cols = []
-        for lag_idx in range(self.lag + 1):
-            lag_prefix = f"lag_{lag_idx}_" if lag_idx > 0 else ""
-            lagged_cols.extend([f"{lag_prefix}{col}" for col in self.var_names])
-        
-        self.lagged_data = pd.DataFrame(lagged_data, columns=lagged_cols)
-        
-        # Update correlation matrix for lagged data
-        self.lagged_corr_matrix = np.corrcoef(self.lagged_data.values, rowvar=False)
+                raise TypeError("time_column requires a DataFrame or tensor input")
+        else:
+            self.time_values = np.arange(len(data))
+            data_no_time = data
 
-        # Independence tests over the lagged columns (indices >= n_vars refer to
-        # lagged variables, which the base-class test treats as out of range)
-        self._lagged_detector = MarkovBlanket(self.lagged_data, alpha=self.alpha)
-    
-    def detect_dynamic_blanket(self, target_idx: int, current_only: bool = False) -> Dict[str, Dict[str, List[int]]]:
+        super().__init__(data_no_time, alpha=alpha, max_cond_size=max_cond_size,
+                         collider_rule=collider_rule)
+        self._warned_fallback = False
+        self._create_lagged_representation()
+
+    def _create_lagged_representation(self) -> None:
+        """Stack each time slice with its ``lag`` predecessors.
+
+        Rows within a slice are paired with rows of earlier slices by their
+        order, so every slice must contain the same number of rows.
+
+        Raises:
+            ValueError: If there are no more time points than ``lag`` or the
+                slices differ in size.
         """
-        Detect the Dynamic Markov Blanket of a target variable.
-        
+        unique_times = np.sort(np.unique(self.time_values))
+        n_times = len(unique_times)
+        if n_times <= self.lag:
+            raise ValueError(
+                f"need more than lag={self.lag} distinct time points; got {n_times}")
+        values = self.data.to_numpy(dtype=float)
+        slices = [values[self.time_values == t] for t in unique_times]
+        sizes = sorted({len(s) for s in slices})
+        if len(sizes) != 1:
+            raise ValueError(
+                f"every time point must contain the same number of rows; got sizes {sizes}")
+
+        lagged = np.vstack([
+            np.hstack([slices[t_idx - k] for k in range(self.lag + 1)])
+            for t_idx in range(self.lag, n_times)
+        ])
+        columns = []
+        for k in range(self.lag + 1):
+            prefix = f"lag_{k}_" if k > 0 else ""
+            columns.extend(f"{prefix}{name}" for name in self.var_names)
+        self.lagged_data = pd.DataFrame(lagged, columns=columns)
+        self.lagged_corr_matrix = safe_correlation_matrix(lagged)
+        # Independence tests over the stacked columns (contributed in #3).
+        # Column k * n_vars + i holds variable i at lag k (k = 0 is current).
+        self._lagged_detector = MarkovBlanket(self.lagged_data, alpha=self.alpha,
+                                              max_cond_size=0)
+
+    def _lag_column(self, var_idx: int, k: int) -> int:
+        return k * self.n_vars + var_idx
+
+    def _lagged_dependent(self, current_var: int, lagged_col: int) -> bool:
+        """Whether ``current_var`` at time t depends on stacked column ``lagged_col``."""
+        cond: List[int] = []
+        if self.lag_conditioning == 'past':
+            past = range(self.n_vars, self.n_vars * (self.lag + 1))
+            cond = [c for c in past if c != lagged_col]
+            if len(self.lagged_data) - len(cond) - 3 < 1:
+                if not self._warned_fallback:
+                    warnings.warn(
+                        "too few lagged rows to condition on the full past "
+                        f"({len(self.lagged_data)} rows, {len(cond)} conditioning "
+                        "columns); falling back to pairwise lagged tests",
+                        RuntimeWarning, stacklevel=3)
+                    self._warned_fallback = True
+                cond = []
+        _, independent = self._lagged_detector._conditional_independence_test(
+            current_var, lagged_col, cond)
+        return not independent
+
+    def _lag_roles(self, target_idx: int, k: int) -> Dict[str, List[int]]:
+        n = self.n_vars
+        parents = [j for j in range(n)
+                   if self._lagged_dependent(target_idx, self._lag_column(j, k))]
+        children = [i for i in range(n) if i != target_idx
+                    and self._lagged_dependent(i, self._lag_column(target_idx, k))]
+        spouses = sorted({
+            j for child in children for j in range(n) if j != target_idx
+            and self._lagged_dependent(child, self._lag_column(j, k))
+        })
+        return {'parents': parents, 'children': children,
+                'spouses': spouses, 'undirected': []}
+
+    def detect_dynamic_blanket(self, target_idx: int,
+                               current_only: bool = False) -> Dict[str, Dict[str, Any]]:
+        """
+        Detect contemporaneous and lagged blanket components of a target.
+
         Args:
-            target_idx: Index of the target variable
-            current_only: If True, only detect blanket in the current time point
-            
+            target_idx: Index of the target variable (time column excluded).
+            current_only: If True, skip the lagged tests (lag entries are empty).
+
         Returns:
-            dynamic_blanket: Dictionary with temporal components of the blanket
+            ``{'dynamic_components': ..., 'dynamic_classifications': ...}``,
+            each keyed by ``'current'`` and ``'lag_1'`` ... ``'lag_<lag>'``.
         """
-        # Get current time blanket
-        c_parents, c_children, c_spouses = super().detect_blanket(target_idx)
-        
-        # Initialize with current time components
-        dynamic_blanket = {
-            'current': {
-                'parents': c_parents,
-                'children': c_children,
-                'spouses': c_spouses
-            }
+        roles = self.detect_roles(target_idx)
+        components: Dict[str, Dict[str, List[int]]] = {
+            'current': {key: roles[key] for key in ROLE_KEYS},
         }
-        
-        # If current_only is True, skip lagged components
-        if current_only or self.lag <= 0:
-            dynamic_blanket['lag_1'] = {
-                'parents': [],
-                'children': [],
-                'spouses': []
-            }
-        else:
-            # Get lagged target index
-            lagged_target_idx = target_idx + self.n_vars
-            
-            # For lag 1, detect blanket of the lagged target
-            l_parents, l_children, l_spouses = [], [], []
-            
-            # For each variable, check if it has a temporal effect on target
-            for i in range(self.n_vars):
-                lagged_var_idx = i + self.n_vars  # Index in the lagged representation
-                
-                # Test if current target is independent of lagged variable
-                p_val, is_independent = self._lagged_detector._conditional_independence_test(target_idx, lagged_var_idx)
-                
-                if not is_independent:
-                    # If not independent, it's a temporal parent
-                    l_parents.append(i)
-            
-            # For temporal children, check if lagged target affects current variables
-            for i in range(self.n_vars):
-                if i == target_idx:
-                    continue
-                    
-                # Test if current variable is independent of lagged target
-                p_val, is_independent = self._lagged_detector._conditional_independence_test(i, lagged_target_idx)
-                
-                if not is_independent:
-                    # If not independent, it's a temporal child
-                    l_children.append(i)
-            
-            # For temporal spouses, find other variables that affect temporal children
-            for child in l_children:
-                for i in range(self.n_vars):
-                    if i == target_idx or i in l_parents:
-                        continue
-                        
-                    # Test if lagged variable affects the child
-                    lagged_var_idx = i + self.n_vars
-                    p_val, is_independent = self._lagged_detector._conditional_independence_test(child, lagged_var_idx)
-                    
-                    if not is_independent and i not in l_spouses:
-                        l_spouses.append(i)
-            
-            # Add lagged components to dynamic blanket
-            dynamic_blanket['lag_1'] = {
-                'parents': l_parents,
-                'children': l_children,
-                'spouses': l_spouses
-            }
-        
-        # Create dynamic classifications
-        dynamic_classifications = self._create_dynamic_classifications(target_idx, dynamic_blanket)
-        
+        for k in range(1, max(1, self.lag) + 1):
+            if current_only or self.lag <= 0:
+                components[f'lag_{k}'] = {key: [] for key in ROLE_KEYS}
+            else:
+                components[f'lag_{k}'] = self._lag_roles(target_idx, k)
         return {
-            'dynamic_components': dynamic_blanket,
-            'dynamic_classifications': dynamic_classifications
+            'dynamic_components': components,
+            'dynamic_classifications': self._create_dynamic_classifications(target_idx, components),
         }
-    
-    def _create_dynamic_classifications(self, target_idx: int, dynamic_blanket: Dict[str, Dict[str, List[int]]]) -> Dict[str, Dict[str, List[int]]]:
-        """
-        Create classifications for dynamic Markov blanket.
-        
-        Args:
-            target_idx: Index of the target variable
-            dynamic_blanket: Dictionary with dynamic blanket components
-            
-        Returns:
-            dynamic_classifications: Dictionary with temporal node classifications
-        """
-        blanket_components = dynamic_blanket
-        
-        # Current time classification
-        current_blanket = list(set(
-            blanket_components['current']['parents'] + 
-            blanket_components['current']['children'] + 
-            blanket_components['current']['spouses']
-        ))
-        
-        current_external = [i for i in range(self.n_vars) 
-                           if i != target_idx and i not in current_blanket]
-        
-        # Lagged classification
-        if self.lag > 0:
-            lagged_blanket = list(set(
-                blanket_components['lag_1']['parents'] + 
-                blanket_components['lag_1']['children'] + 
-                blanket_components['lag_1']['spouses']
-            ))
-            
-            lagged_external = [i for i in range(self.n_vars) 
-                              if i != target_idx and i not in lagged_blanket]
-        else:
-            lagged_blanket = []
-            lagged_external = list(range(self.n_vars))
-            if target_idx in lagged_external:
-                lagged_external.remove(target_idx)
-        
-        return {
-            'current': {
+
+    def _create_dynamic_classifications(self, target_idx: int,
+                                        dynamic_blanket: Dict[str, Dict[str, List[int]]]
+                                        ) -> Dict[str, Dict[str, List[int]]]:
+        """Internal / blanket / external split for each time key."""
+        classifications = {}
+        for key, comps in dynamic_blanket.items():
+            members = sorted(set().union(*(comps.get(role, []) for role in ROLE_KEYS)))
+            classifications[key] = {
                 'internal': [target_idx],
-                'blanket': current_blanket,
-                'external': current_external
-            },
-            'lag_1': {
-                'internal': [target_idx],
-                'blanket': lagged_blanket,
-                'external': lagged_external
+                'blanket': members,
+                'external': [i for i in range(self.n_vars)
+                             if i != target_idx and i not in members],
             }
-        }
-    
+        return classifications
+
     def classify_dynamic_nodes(self, target_idx: int) -> Dict[str, Dict[str, List[int]]]:
-        """
-        Classify nodes in the dynamic Markov blanket.
-        
-        Args:
-            target_idx: Index of the target variable
-            
-        Returns:
-            dynamic_classifications: Dictionary with temporal node classifications
-        """
-        dynamic_result = self.detect_dynamic_blanket(target_idx)
-        return dynamic_result['dynamic_classifications']
+        """Internal / blanket / external split for each time key."""
+        return self.detect_dynamic_blanket(target_idx)['dynamic_classifications']
