@@ -59,14 +59,15 @@ class MarkovBlanketVisualizer:
         Returns:
             matplotlib Figure
         """
-        # Get Markov blanket components
-        parents, children, spouses = mb.detect_blanket(target_idx)
-        
+        # Get Markov blanket components (undirected = direction not identified)
+        classifications = mb.classify_nodes(target_idx)
+        parents = classifications['parents']
+        children = classifications['children']
+        spouses = classifications['spouses']
+        undirected = classifications.get('undirected', [])
+
         # Create graph
         G = nx.DiGraph()
-        
-        # Add nodes with classifications
-        classifications = mb.classify_nodes(target_idx)
         
         # Create node labels if not provided
         if node_labels is None:
@@ -89,6 +90,10 @@ class MarkovBlanketVisualizer:
             if child in G.nodes and target_idx in G.nodes:
                 G.add_edge(target_idx, child)
         
+        for node in undirected:
+            if node in G.nodes and target_idx in G.nodes:
+                G.add_edge(target_idx, node, undirected=True)
+
         for spouse in spouses:
             for child in children:
                 if spouse in G.nodes and child in G.nodes:
@@ -131,11 +136,18 @@ class MarkovBlanketVisualizer:
                         width = min_width + norm_strength * (max_width - min_width)
                     else:
                         width = min_width
-                    nx.draw_networkx_edges(G, pos, ax=ax, edgelist=[(u, v)], width=width)
+                    is_undirected = G.edges[u, v].get('undirected', False)
+                    nx.draw_networkx_edges(G, pos, ax=ax, edgelist=[(u, v)], width=width,
+                                           arrows=not is_undirected,
+                                           style='dashed' if is_undirected else 'solid')
             else:
                 nx.draw_networkx_edges(G, pos, ax=ax)
         else:
-            nx.draw_networkx_edges(G, pos, ax=ax)
+            directed_edges = [(u, v) for u, v, d in G.edges(data=True) if not d.get('undirected')]
+            undirected_edges = [(u, v) for u, v, d in G.edges(data=True) if d.get('undirected')]
+            nx.draw_networkx_edges(G, pos, ax=ax, edgelist=directed_edges)
+            nx.draw_networkx_edges(G, pos, ax=ax, edgelist=undirected_edges,
+                                   arrows=False, style='dashed')
         
         # Draw labels
         nx.draw_networkx_labels(G, pos, ax=ax, labels={n: G.nodes[n]['label'] for n in G.nodes()})
@@ -359,11 +371,8 @@ class MarkovBlanketVisualizer:
         Returns:
             matplotlib Figure
         """
-        # Get Markov blanket components
-        parents, children, spouses = mb.detect_blanket(target_idx)
-        
-        # Combine to get all relevant nodes
-        all_nodes = [target_idx] + parents + children + spouses
+        # Target followed by every blanket member
+        all_nodes = [target_idx] + mb.classify_nodes(target_idx)['blanket']
         
         # Create matrix of mutual information values
         n = len(all_nodes)
@@ -418,14 +427,15 @@ class MarkovBlanketVisualizer:
             matplotlib Figure
         """
         # Get Markov blanket components
-        parents, children, spouses = mb.detect_blanket(target_idx)
-        
+        classifications = mb.classify_nodes(target_idx)
+
         # Get component sizes
         sizes = {
-            'Parents': len(parents),
-            'Children': len(children),
-            'Spouses': len(spouses),
-            'Total Blanket': len(set(parents + children + spouses))
+            'Parents': len(classifications['parents']),
+            'Children': len(classifications['children']),
+            'Spouses': len(classifications['spouses']),
+            'Undirected': len(classifications['undirected']),
+            'Total Blanket': len(classifications['blanket'])
         }
         
         # Create figure if needed
@@ -435,7 +445,7 @@ class MarkovBlanketVisualizer:
             fig = ax.figure
         
         # Plot as bar chart
-        bars = ax.bar(sizes.keys(), sizes.values(), color=['#ff9999', '#99ff99', '#9999ff', '#ffcc99'])
+        bars = ax.bar(sizes.keys(), sizes.values(), color=['#ff9999', '#99ff99', '#9999ff', '#cccccc', '#ffcc99'])
         
         # Add value labels
         for bar in bars:

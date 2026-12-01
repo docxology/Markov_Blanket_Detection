@@ -1,6 +1,6 @@
 paper:
-  title: "Inspecting Statistical Blankets in a Synthetic Network"
-  subtitle: "A fixture study of DMBD membership, orientation, and lag assembly"
+  title: "Identifiable Markov Blanket Detection"
+  subtitle: "Equivalence classes, order-independent collider rules, and past-conditioned lags in DMBD"
 
 authors:
   - name: "Daniel Ari Friedman"
@@ -9,6 +9,7 @@ authors:
 publication:
   repository_url: "https://github.com/docxology/Markov_Blanket_Detection"
   release_status: "unreleased"
+  software_version: "0.2.0"
 
 metadata:
   language: "en"

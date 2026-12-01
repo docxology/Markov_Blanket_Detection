@@ -7,8 +7,11 @@
 # simulation and generates an HTML report with the results.
 #
 
-# Set working directory to the script location
+# Resolve an absolute --output-dir before changing to the script location,
+# so relative paths given by the caller keep their meaning.
+CALLER_DIR="$(pwd)"
 cd "$(dirname "$0")"
+PYTHON="${PYTHON:-python3}"
 
 # Terminal colors
 RED='\033[0;31m'
@@ -58,11 +61,19 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --output-dir)
-      OUTPUT_DIR="$2"
+      # A relative --output-dir is interpreted against the caller's directory.
+      case "$2" in
+        /*) OUTPUT_DIR="$2" ;;
+        *) OUTPUT_DIR="$CALLER_DIR/$2" ;;
+      esac
       shift 2
       ;;
     --use-torch)
       USE_TORCH=true
+      shift
+      ;;
+    --no-use-torch)
+      USE_TORCH=false
       shift
       ;;
     --skip-animation)
@@ -86,8 +97,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --radius NUM               Radius of the circular path (default: 10.0)"
       echo "  --sigma NUM                Standard deviation of the Gaussian blur (default: 2.0)"
       echo "  --threshold NUM            Threshold for Markov blanket detection (default: 0.1)"
-      echo "  --output-dir DIR           Directory to save outputs (default: output/gridworld_dmbd)"
-      echo "  --use-torch                Use PyTorch for computations (default: true)"
+      echo "  --output-dir DIR           Directory to save outputs (default: DMBD/output/gridworld_dmbd)"
+      echo "  --use-torch / --no-use-torch  Use PyTorch for computations (default: true)"
       echo "  --skip-animation           Skip generating animations (default: false)"
       echo "  --quick-mode               Run a quicker analysis with smaller grid (default: false)"
       echo "  --include-raw-data         Include raw data in the HTML report (default: false)"
@@ -132,6 +143,8 @@ ANIMATION_ARG=""
 
 if [ "$USE_TORCH" = true ]; then
   TORCH_ARG="--use-torch"
+else
+  TORCH_ARG="--no-use-torch"
 fi
 
 if [ "$SKIP_ANIMATION" = true ]; then
@@ -148,7 +161,7 @@ fi
 START_TIME=$(date +%s)
 
 echo -e "\n${BLUE}Step 1: Running gridworld DMBD analysis...${NC}"
-python3 run_gridworld_analysis.py \
+"$PYTHON" run_gridworld_analysis.py \
   --grid-size "${GRID_SIZE_ARGS[0]}" "${GRID_SIZE_ARGS[1]}" \
   --time-points "$TIME_POINTS" \
   --radius "$RADIUS" \
@@ -164,7 +177,7 @@ if [ $? -ne 0 ]; then
 fi
 
 echo -e "\n${BLUE}Step 2: Generating HTML report...${NC}"
-python3 generate_gridworld_report.py \
+"$PYTHON" generate_gridworld_report.py \
   --analysis-dir "$OUTPUT_DIR" \
   --output-file "$OUTPUT_DIR/report.html" \
   --title "Dynamic Markov Blanket Analysis - Gridworld Simulation" \

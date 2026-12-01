@@ -20,25 +20,37 @@ class TestCognitiveIdentification(unittest.TestCase):
         
         # Create a causal graph with a cognitive structure:
         # X0, X1: Sensory nodes (input)
-        # X2, X3: Internal state nodes (processing)
+        # X2: Internal state integrating the senses
+        # X3: Internal context state (no sensory input)
         # X4, X5: Action nodes (output)
-        # Structure: [X0,X1] -> [X2,X3] -> [X4,X5]
-        
-        # Initialize data
+        # Structure: X0 -> X2 <- X1, X2 -> X4, X2 -> X5 <- X3
+        #
+        # Every orientation around X2 is identifiable from observational data:
+        # X0 -> X2 <- X1 and X2 -> X5 <- X3 are unshielded colliders, and Meek's
+        # rule R1 orients X2 -> X4. Target X2 therefore has parents {X0, X1},
+        # children {X4, X5} and spouse {X3}. With weights 0.8 and noise 0.8 the
+        # detector recovers exactly these roles in 96% of 300 independent
+        # seeds at n = 200 (DMBD/benchmarks/run_manuscript_analysis.py);
+        # the remaining errors are alpha-level false positives.
+        #
+        # An earlier version used two fully crossed layers with near-
+        # deterministic noise (0.1-0.2). Its X1 - X2 edge had a smallest
+        # population partial correlation of 0.014 over conditioning sets, so
+        # no conditional-independence test could recover it at this n.
         data = np.zeros((n_samples, n_vars))
-        
-        # Generate sensory nodes (independent)
+
+        # Generate sensory nodes and the context state (independent roots)
         data[:, 0] = np.random.randn(n_samples)  # X0
         data[:, 1] = np.random.randn(n_samples)  # X1
-        
-        # Generate internal state nodes (depend on sensory)
-        data[:, 2] = 0.7 * data[:, 0] + 0.3 * data[:, 1] + 0.2 * np.random.randn(n_samples)  # X2
-        data[:, 3] = 0.4 * data[:, 0] + 0.6 * data[:, 1] + 0.2 * np.random.randn(n_samples)  # X3
-        
-        # Generate action nodes (depend on internal state)
-        data[:, 4] = 0.8 * data[:, 2] + 0.2 * data[:, 3] + 0.1 * np.random.randn(n_samples)  # X4
-        data[:, 5] = 0.3 * data[:, 2] + 0.7 * data[:, 3] + 0.1 * np.random.randn(n_samples)  # X5
-        
+        data[:, 3] = 0.8 * np.random.randn(n_samples)  # X3
+
+        # Internal state integrates both senses
+        data[:, 2] = 0.8 * data[:, 0] + 0.8 * data[:, 1] + 0.8 * np.random.randn(n_samples)  # X2
+
+        # Action nodes depend on the internal states
+        data[:, 4] = 0.8 * data[:, 2] + 0.8 * np.random.randn(n_samples)  # X4
+        data[:, 5] = 0.8 * data[:, 2] + 0.8 * data[:, 3] + 0.8 * np.random.randn(n_samples)  # X5
+
         # Create DataFrame
         self.data = pd.DataFrame(data, columns=[f'X{i}' for i in range(n_vars)])
         
@@ -59,31 +71,37 @@ class TestCognitiveIdentification(unittest.TestCase):
         self.assertIn('action', structures)
         self.assertIn('internal_state', structures)
         
-        # Check specific nodes
-        # X0 and X1 should be detected as sensory for X2
-        for node in [0, 1]:
-            self.assertIn(node, structures['sensory'])
-        
-        # X4 and X5 should be detected as action for X2
-        for node in [4, 5]:
-            self.assertIn(node, structures['action'])
+        # X0 -> X2 <- X1: both senses are oriented parents (sensory)
+        self.assertEqual(structures['sensory'], [0, 1])
+        # X2 -> X4 and X2 -> X5: both are oriented children (action)
+        self.assertEqual(structures['action'], [4, 5])
+        # X3 co-parents X5 with X2: a spouse, labelled internal state
+        self.assertEqual(structures['internal_state'], [3])
+        self.assertEqual(structures['unresolved'], [])
+        self.assertEqual(structures['below_threshold'], [])
+
+    def test_threshold_moves_weak_neighbours(self):
+        """A threshold above every link moves oriented neighbours aside."""
+        structures = self.ci.identify_cognitive_structures(2, threshold=10.0)
+        self.assertEqual(structures['sensory'], [])
+        self.assertEqual(structures['action'], [])
+        self.assertEqual(structures['below_threshold'], [0, 1, 4, 5])
+        self.assertEqual(structures['internal_state'], [3])
     
     def test_compute_information_flow(self):
         """Test _compute_information_flow method."""
-        # Get information flow from X0 to [X2, X3]
-        source_idx = 0
-        target_indices = [2, 3]
-        
-        # This is a protected method, but we're testing it directly for thoroughness
-        flows = self.ci._compute_information_flow(source_idx, target_indices)
-        
-        # Check keys
-        for target in target_indices:
-            self.assertIn(target, flows)
-        
-        # Flow values should be positive
+        # Flow is keyed by source node and averages over the targets.
+        flows = self.ci._compute_information_flow([0, 1], [2, 3])
+        self.assertEqual(set(flows), {0, 1})
         for flow in flows.values():
             self.assertGreaterEqual(flow, 0)
+
+        expected = np.mean([self.mb.compute_mutual_information(0, 2),
+                            self.mb.compute_mutual_information(0, 3)])
+        self.assertAlmostEqual(flows[0], expected, places=12)
+
+        # A single source index is accepted.
+        self.assertEqual(set(self.ci._compute_information_flow(0, [2, 3])), {0})
     
     def test_compute_average_influence(self):
         """Test _compute_average_influence method."""
