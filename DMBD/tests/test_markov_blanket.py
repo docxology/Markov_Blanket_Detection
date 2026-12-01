@@ -263,6 +263,25 @@ class TestDynamicMarkovBlanket(unittest.TestCase):
         self.assertIn('dynamic_components', dynamic_blanket)
         self.assertIn('dynamic_classifications', dynamic_blanket)
 
+    def test_lagged_dependence_is_detected(self):
+        """A variable driven by another's previous value gets a lag_1 parent."""
+        rng = np.random.default_rng(0)
+        n = 400
+        x = np.zeros(n)
+        y = np.zeros(n)
+        z = rng.normal(size=n)
+        for t in range(1, n):
+            x[t] = 0.8 * x[t - 1] + rng.normal()
+            y[t] = 0.9 * x[t - 1] + 0.3 * rng.normal()  # y_t depends on x_{t-1}
+        dmb = DynamicMarkovBlanket(pd.DataFrame({'x': x, 'y': y, 'z': z}), lag=1)
+
+        lag_y = dmb.detect_dynamic_blanket(1)['dynamic_components']['lag_1']
+        self.assertIn(0, lag_y['parents'])
+        self.assertNotIn(2, lag_y['parents'])
+
+        lag_x = dmb.detect_dynamic_blanket(0)['dynamic_components']['lag_1']
+        self.assertIn(1, lag_x['children'])
+
 
 if __name__ == '__main__':
     unittest.main()
