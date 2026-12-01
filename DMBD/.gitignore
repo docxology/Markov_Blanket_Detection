@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 *.egg-info/
+# Fresh run outputs (the rest of output/ is a tracked historical archive)
+output/test_run/
+output/gridworld_dmbd/

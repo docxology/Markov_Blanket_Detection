@@ -10,8 +10,6 @@ import torch
 import numpy as np
 import pandas as pd
 from typing import Tuple, Dict, List, Union, Optional, Any
-from sklearn.preprocessing import StandardScaler
-from sklearn.model_selection import train_test_split
 
 
 class DataPartitioning:
@@ -35,7 +33,7 @@ class DataPartitioning:
             self.tensor_data = data
         else:
             self.data = data
-            self.tensor_data = torch.tensor(data.values, dtype=torch.float32)
+            self.tensor_data = torch.tensor(np.ascontiguousarray(data.to_numpy(dtype=float)), dtype=torch.float32)
     
     def partition_data(self, classifications: Dict[str, List[int]], return_tensors: bool = False) -> Dict[str, Union[pd.DataFrame, torch.Tensor]]:
         """
@@ -74,7 +72,8 @@ class DataPartitioning:
         Args:
             data: Data to split (uses self.data if None)
             test_size: Proportion of data to use for testing
-            random_state: Random seed for reproducibility
+            random_state: Seed for a local random generator (the global NumPy
+                random state is left untouched)
             return_tensors: Whether to return PyTorch tensors instead of DataFrames
             
         Returns:
@@ -84,16 +83,14 @@ class DataPartitioning:
         if data is None:
             data = self.data if not return_tensors else self.tensor_data
         
-        # Set random seed if provided
-        if random_state is not None:
-            np.random.seed(random_state)
-        
+        rng = np.random.default_rng(random_state)
+
         # Get number of samples
         n_samples = len(data)
         n_test = int(n_samples * test_size)
-        
+
         # Generate random indices
-        indices = np.random.permutation(n_samples)
+        indices = rng.permutation(n_samples)
         test_indices = indices[:n_test]
         train_indices = indices[n_test:]
         
@@ -103,7 +100,7 @@ class DataPartitioning:
             test_data = data.iloc[test_indices]
         else:
             if isinstance(data, pd.DataFrame):
-                data = torch.tensor(data.values, dtype=torch.float32)
+                data = torch.tensor(np.ascontiguousarray(data.to_numpy(dtype=float)), dtype=torch.float32)
             train_data = data[train_indices]
             test_data = data[test_indices]
         
@@ -142,9 +139,6 @@ class DataPartitioning:
         # Get unique time points and sort them
         unique_times = np.unique(time_values)
         unique_times.sort()
-        
-        # Create mapping from time to index
-        time_to_idx = {t: i for i, t in enumerate(unique_times)}
         
         # Create history and future partitions
         history_data = []
@@ -217,7 +211,8 @@ class DataPartitioning:
     
     def create_batches(self, data: Optional[Union[pd.DataFrame, torch.Tensor]] = None, 
                       batch_size: int = 32, shuffle: bool = True,
-                      return_tensors: bool = False) -> List[Union[pd.DataFrame, torch.Tensor]]:
+                      return_tensors: bool = False,
+                      random_state: Optional[int] = None) -> List[Union[pd.DataFrame, torch.Tensor]]:
         """
         Create batches from the data.
         
@@ -226,7 +221,8 @@ class DataPartitioning:
             batch_size: Size of each batch
             shuffle: Whether to shuffle the data
             return_tensors: Whether to return PyTorch tensors instead of DataFrames
-            
+            random_state: Seed for the shuffling generator
+
         Returns:
             batches: List of batches
         """
@@ -237,7 +233,8 @@ class DataPartitioning:
         n_samples = len(data)
         
         # Generate indices
-        indices = np.random.permutation(n_samples) if shuffle else np.arange(n_samples)
+        rng = np.random.default_rng(random_state)
+        indices = rng.permutation(n_samples) if shuffle else np.arange(n_samples)
         
         # Create batches
         batches = []

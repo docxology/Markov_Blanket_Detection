@@ -35,17 +35,27 @@ class DMBDAnalyzer:
         time_column: Optional[str] = None,
         lag: int = 1,
         alpha: float = 0.05,
-        figsize: Tuple[int, int] = (10, 8)
+        figsize: Tuple[int, int] = (10, 8),
+        max_cond_size: Optional[int] = None,
+        lag_conditioning: str = 'past'
     ):
         """
         Initialize the DMBD Analyzer.
         
         Args:
-            data: Input data as pandas DataFrame, PyTorch tensor, or path to CSV file
-            time_column: Name of the column containing time information
+            data: Input data as pandas DataFrame, PyTorch tensor, or path to a
+                CSV or pickle file. Only load pickle files you trust: unpickling
+                can execute arbitrary code.
+            time_column: Name of the column containing time information. It is
+                excluded from the static analyses, so target indices always
+                refer to the remaining (non-time) columns.
             lag: Number of time lags to consider for temporal dependencies
             alpha: Significance level for conditional independence tests
             figsize: Default figure size for plots
+            max_cond_size: Largest conditioning set used by the skeleton search
+                (see :class:`framework.markov_blanket.MarkovBlanket`)
+            lag_conditioning: ``'past'`` or ``'pairwise'`` lagged tests (see
+                :class:`framework.markov_blanket.DynamicMarkovBlanket`)
         """
         self.data = None
         self.markov_blanket = None
@@ -58,6 +68,9 @@ class DMBDAnalyzer:
         self.time_column = time_column
         self.lag = lag
         self.alpha = alpha
+        self.max_cond_size = max_cond_size
+        self.lag_conditioning = lag_conditioning
+        self.static_data = None
         
         # Load data if provided
         if data is not None:
@@ -93,26 +106,21 @@ class DMBDAnalyzer:
         if self.data is None:
             raise ValueError("No data loaded. Please load data first.")
         
-        # Initialize MarkovBlanket
-        self.markov_blanket = MarkovBlanket(self.data, alpha=self.alpha)
-        
-        # Initialize DynamicMarkovBlanket if time column is provided
-        if self.time_column is not None:
-            self.dynamic_markov_blanket = DynamicMarkovBlanket(
-                self.data, time_column=self.time_column, lag=self.lag, alpha=self.alpha
-            )
-        else:
-            # Create without time sorting
-            self.dynamic_markov_blanket = DynamicMarkovBlanket(
-                self.data, lag=self.lag, alpha=self.alpha
-            )
-        
-        # Initialize DataPartitioning
-        self.data_partitioner = DataPartitioning(self.data)
-        
-        # Initialize CognitiveIdentification
+        dynamic_kwargs = dict(lag=self.lag, alpha=self.alpha,
+                              max_cond_size=self.max_cond_size,
+                              lag_conditioning=self.lag_conditioning)
+        # Without a time column, rows are treated as successive time points.
+        # The time stamp is bookkeeping, not a variable: the dynamic detector
+        # drops it, and its pooled current-slice view is shared with the
+        # static analyses so the graph is learned once.
+        self.dynamic_markov_blanket = DynamicMarkovBlanket(
+            self.data, time_column=self.time_column, **dynamic_kwargs)
+        self.markov_blanket = self.dynamic_markov_blanket
+        self.static_data = self.dynamic_markov_blanket.data
+
+        self.data_partitioner = DataPartitioning(self.static_data)
         self.cognitive_identifier = CognitiveIdentification(
-            self.data, markov_blanket=self.markov_blanket
+            self.static_data, markov_blanket=self.markov_blanket
         )
     
     def detect_markov_blanket(self, target_idx: int) -> Dict[str, Any]:
@@ -125,23 +133,16 @@ class DMBDAnalyzer:
         Returns:
             Dictionary with detected Markov blanket components and metrics
         """
-        # Get static Markov blanket components
-        parents, children, spouses = self.markov_blanket.detect_blanket(target_idx)
-        
-        # Classify nodes
         classifications = self.markov_blanket.classify_nodes(target_idx)
-        
-        # Compute blanket strengths
         strengths = self.markov_blanket.get_blanket_strength(target_idx)
-        
-        # Return all results
         return {
-            'parents': parents,
-            'children': children,
-            'spouses': spouses,
+            'parents': classifications['parents'],
+            'children': classifications['children'],
+            'spouses': classifications['spouses'],
+            'undirected': classifications['undirected'],
             'classifications': classifications,
             'strengths': strengths,
-            'blanket_size': len(set(parents + children + spouses))
+            'blanket_size': len(classifications['blanket'])
         }
     
     def detect_dynamic_markov_blanket(
@@ -401,7 +402,7 @@ class DMBDAnalyzer:
     
     def save_results(self, results: Dict[str, Any], path: str) -> None:
         """
-        Save analysis results to a file.
+        Save analysis results to a pickle file.
         
         Args:
             results: Analysis results to save
@@ -412,7 +413,9 @@ class DMBDAnalyzer:
     
     def load_results(self, path: str) -> Dict[str, Any]:
         """
-        Load analysis results from a file.
+        Load analysis results from a pickle file written by :meth:`save_results`.
+
+        Only load files you trust: unpickling can execute arbitrary code.
         
         Args:
             path: Path to load the results from

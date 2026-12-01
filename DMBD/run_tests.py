@@ -1,143 +1,108 @@
 #!/usr/bin/env python3
 """
 Dynamic Markov Blanket Detection (DMBD) Framework Test Runner
-===========================================================
+=============================================================
 
-This script runs all the tests for the DMBD framework, including:
-1. Core component tests (framework modules)
-2. Cognitive identification tests
-3. Visualization tests
-4. Gridworld simulation and analysis tests
+Discovers and runs every ``tests/test_*.py`` module (detector, partitioning,
+cognitive labelling, analyzer, visualization, and gridworld tests) and writes:
 
-Results are saved to the output directory with detailed logging.
+* ``test_results.txt``: verbose unittest output;
+* ``dmbd_tests.log``: timestamped log of the run;
+* ``test_summary.txt``: counts consumed by ``generate_report.py``.
+
+Outputs go to ``--output-dir`` (default ``DMBD/output/test_run``, which is
+git-ignored so runs never overwrite the archived results in ``DMBD/output``).
+The script can be launched from any working directory.
 """
 
+import argparse
+import datetime
+import logging
 import os
 import sys
-import unittest
-import logging
 import time
-import datetime
-import argparse
+import unittest
 from pathlib import Path
 
-# Add the current directory to the path so we can import modules
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+HERE = Path(__file__).resolve().parent
+DEFAULT_OUTPUT_DIR = HERE / 'output' / 'test_run'
 
-# Import test modules
-from tests.test_markov_blanket import *
-from tests.test_cognitive_identification import *
-from tests.test_visualization import TestMarkovBlanketVisualizer
-from tests.test_gridworld_dmbd import *  # Add the gridworld tests
+# Make `framework` and `src` importable regardless of the working directory.
+sys.path.insert(0, str(HERE))
+os.environ.setdefault('MPLBACKEND', 'Agg')
 
 
-def setup_logging(log_file: str):
-    """Set up logging configuration."""
-    logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        handlers=[
-            logging.FileHandler(log_file),
-            logging.StreamHandler()
-        ]
-    )
-    return logging.getLogger('DMBD-Tests')
+def setup_logging(log_file: Path) -> logging.Logger:
+    """Log to ``log_file`` and to the console."""
+    logger = logging.getLogger('DMBD-Tests')
+    logger.setLevel(logging.INFO)
+    logger.handlers.clear()
+    formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+    for handler in (logging.FileHandler(log_file, mode='w'), logging.StreamHandler()):
+        handler.setFormatter(formatter)
+        logger.addHandler(handler)
+    return logger
 
 
-def setup_output_dirs():
-    """Create output directories for test results."""
-    output_dir = Path('output')
-    output_dir.mkdir(exist_ok=True)
-    
-    # Create subdirectories
-    figures_dir = output_dir / 'figures'
-    figures_dir.mkdir(exist_ok=True)
-    
-    data_dir = output_dir / 'data'
-    data_dir.mkdir(exist_ok=True)
-    
-    return {
-        'output': output_dir,
-        'figures': figures_dir,
-        'data': data_dir
-    }
-
-
-
-def run_tests(output_dirs, logger):
-    """Run all DMBD tests and return results."""
+def run_tests(output_dir: Path, logger: logging.Logger, pattern: str = 'test_*.py'):
+    """Discover and run the test suite; return the unittest result."""
     start_time = time.time()
     logger.info("Running DMBD framework tests...")
-    
-    # Create a test suite with all tests
-    test_loader = unittest.TestLoader()
-    test_suite = unittest.TestSuite()
-    
-    # Core tests
-    test_suite.addTest(test_loader.loadTestsFromTestCase(TestMarkovBlanket))
-    test_suite.addTest(test_loader.loadTestsFromTestCase(TestDynamicMarkovBlanket))
-    test_suite.addTest(test_loader.loadTestsFromTestCase(TestCognitiveIdentification))
-    
-    # Data generation tests
-    
-    # Visualization tests
-    test_suite.addTest(test_loader.loadTestsFromTestCase(TestMarkovBlanketVisualizer))
-    
-    # Gridworld tests
-    test_suite.addTest(test_loader.loadTestsFromTestCase(TestGaussianBlurGridworld))
-    test_suite.addTest(test_loader.loadTestsFromTestCase(TestGridworldMarkovAnalyzer))
-    test_suite.addTest(test_loader.loadTestsFromTestCase(TestGridworldIntegration))
-    
-    # Run the tests with a test runner that logs results
-    test_result_file = output_dirs['output'] / 'test_results.txt'
-    with open(test_result_file, 'w') as f:
-        runner = unittest.TextTestRunner(stream=f, verbosity=2)
-        result = runner.run(test_suite)
-    
-    # Log overall results
-    elapsed_time = time.time() - start_time
-    logger.info(f"Tests completed in {elapsed_time:.2f} seconds")
+    suite = unittest.defaultTestLoader.discover(str(HERE / 'tests'), pattern=pattern,
+                                                top_level_dir=str(HERE / 'tests'))
+
+    with open(output_dir / 'test_results.txt', 'w') as stream:
+        result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+
+    elapsed = time.time() - start_time
+    logger.info(f"Tests completed in {elapsed:.2f} seconds")
     logger.info(f"Ran {result.testsRun} tests")
     logger.info(f"Results: {result.wasSuccessful()}")
     logger.info(f"  - Failures: {len(result.failures)}")
     logger.info(f"  - Errors: {len(result.errors)}")
-    
-    if len(result.failures) > 0 or len(result.errors) > 0:
-        logger.error("Some tests failed. See test_results.txt for details.")
-        for failure in result.failures:
-            logger.error(f"FAILURE: {failure[0]}")
-            logger.error(f"{failure[1]}")
-        for error in result.errors:
-            logger.error(f"ERROR: {error[0]}")
-            logger.error(f"{error[1]}")
-    
+    logger.info(f"  - Skipped: {len(result.skipped)}")
+    for label, items in (('FAILURE', result.failures), ('ERROR', result.errors)):
+        for test, trace in items:
+            logger.error(f"{label}: {test}\n{trace}")
+
+    summary = [
+        '=' * 80,
+        'DMBD TEST SUITE SUMMARY REPORT',
+        '=' * 80,
+        f"Generated: {datetime.datetime.now().isoformat(timespec='seconds')}",
+        f"Execution time: {elapsed:.2f} seconds",
+        '',
+        'STANDARD TESTS:',
+        '-' * 40,
+        f"Total tests: {result.testsRun}",
+        f"Errors: {len(result.errors)}",
+        f"Failures: {len(result.failures)}",
+        f"Skipped: {len(result.skipped)}",
+        f"Success: {result.wasSuccessful()}",
+    ]
+    (output_dir / 'test_summary.txt').write_text('\n'.join(summary) + '\n')
     return result
 
 
-def main():
-    """Run the test suite."""
+def main(argv=None) -> int:
+    """Run the test suite and return a process exit code."""
     parser = argparse.ArgumentParser(description='Run DMBD framework tests')
-    parser.add_argument('--output-dir', default='output', help='Output directory for test results')
-    args = parser.parse_args()
-    
-    # Create output directories
-    output_dirs = setup_output_dirs()
-    
-    # Set up logging
-    log_file = output_dirs['output'] / 'test_log.txt'
-    logger = setup_logging(str(log_file))
-    
+    parser.add_argument('--output-dir', type=Path, default=DEFAULT_OUTPUT_DIR,
+                        help=f'Directory for test outputs (default: {DEFAULT_OUTPUT_DIR})')
+    parser.add_argument('--pattern', default='test_*.py',
+                        help='Test-module glob passed to unittest discovery')
+    args = parser.parse_args(argv)
+
+    output_dir = args.output_dir.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    logger = setup_logging(output_dir / 'dmbd_tests.log')
     logger.info("DMBD Test Suite started")
-    logger.info(f"Output directory: {output_dirs['output']}")
-    
-    # Run tests
-    result = run_tests(output_dirs, logger)
-    
+    logger.info(f"Output directory: {output_dir}")
+
+    result = run_tests(output_dir, logger, args.pattern)
     logger.info("DMBD Test Suite completed")
-    
-    # Return an error code if any tests failed
     return 0 if result.wasSuccessful() else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main()) 
+    sys.exit(main())
