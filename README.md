@@ -21,6 +21,8 @@ technical manuscript.
 - **Lagged structure.** Time slices are stacked with their predecessors.
   Each lagged test conditions on the rest of the observed past
   (Granger-style), so autocorrelated drivers do not create spurious lags.
+- **Effects.** Once a parent set is identified, structural and lag
+  coefficients are estimated with standard errors and intervals.
 
 ```python
 from framework.markov_blanket import MarkovBlanket
@@ -31,7 +33,7 @@ roles = MarkovBlanket(data).detect_roles(target_idx=2)
 
 ## Status (v0.2.0)
 
-All 82 unit tests pass (`python DMBD/run_tests.py`). Version 0.2.0 replaced
+All 93 unit tests pass (`python DMBD/run_tests.py`). Version 0.2.0 replaced
 a heuristic whose orientation step could never report a parent. The
 [manuscript](docs/manuscript/README.md) quantifies the change across
 200 random graphs:
@@ -48,6 +50,11 @@ See the [changelog](CHANGELOG.md) for details and API notes.
 
 - [Setup and usage](docs/USAGE.md): installation, inputs, role semantics,
   options, assumptions, and verification.
+- [Worked examples](docs/EXAMPLES.md): small systems with known answers,
+  including an action–perception loop whose internal states' lagged blanket
+  is recovered exactly.
+- [Synthetic data](docs/SYNTHETIC_DATA.md): the generators, noise families
+  and seeds behind every benchmark.
 - [Gridworld guide](docs/GRIDWORLD.md): the simulator, its command-line flags,
   and what its spatial partition does and does not show.
 - [Technical manuscript](docs/manuscript/README.md): theory (identifiability

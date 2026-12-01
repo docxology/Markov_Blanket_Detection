@@ -3,6 +3,11 @@
 - [Setup and input data](USAGE.md) covers installation, core inputs,
   role semantics (including `undirected`), detector options, assumptions,
   and verification.
+- [Worked examples](EXAMPLES.md) cover chain, fork, and collider
+  identifiability, an action–perception loop, the autocorrelation pitfall,
+  order sensitivity, the nonlinear failure mode, and effect estimation.
+- [Synthetic data](SYNTHETIC_DATA.md) documents every generator, noise
+  family, seed convention, and the studies built on them.
 - [Gridworld guide](GRIDWORLD.md) describes the moving-Gaussian demonstration,
   command-line flags, and output layout.
 - [Technical manuscript](manuscript/README.md) contains the canonical source:

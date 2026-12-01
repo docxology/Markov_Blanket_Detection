@@ -507,6 +507,43 @@ class MarkovBlanket:
         """Name of the variable at ``idx``."""
         return self.var_names[idx]
 
+    def estimate_parent_coefficients(self, target_idx: int,
+                                     level: float = 0.95) -> Dict[str, Any]:
+        """
+        Estimate the target's structural coefficients on its detected parents.
+
+        The coefficients of a linear structural equation are identified once
+        the parent set is known. That requires every edge at the target to be
+        oriented; if any neighbour is ``undirected``, the result has
+        ``identified=False`` and no coefficients (see
+        :mod:`framework.estimation`). Coefficients are on the data's original
+        scale. Intervals do not account for the data having also been used to
+        select the parents.
+
+        Returns:
+            Dictionary with ``target``, ``identified``, ``reason``, ``terms``
+            (one row per parent: ``variable``, ``lag`` (0), ``name``,
+            ``coefficient``, ``std_error``, ``ci_low``, ``ci_high``),
+            ``intercept``, ``residual_std``, ``df``, ``n`` and ``level``.
+        """
+        from .estimation import coefficient_table, ols_with_inference
+
+        roles = self.detect_roles(target_idx)
+        result: Dict[str, Any] = {'target': target_idx, 'level': level,
+                                  'parents': roles['parents']}
+        if roles['undirected']:
+            result.update(identified=False, terms=[],
+                          reason=("parent set not identified: edges to "
+                                  f"{roles['undirected']} have no identified direction"))
+            return result
+        values = self.data.to_numpy(dtype=float)
+        fit = ols_with_inference(values[:, target_idx], values[:, roles['parents']], level)
+        result.update(identified=True, reason=None,
+                      terms=coefficient_table(fit, roles['parents'], self.var_names),
+                      intercept=fit['intercept'], residual_std=fit['residual_std'],
+                      df=fit['df'], n=fit['n'])
+        return result
+
 
 # ---------------------------------------------------------------------------
 # Dynamic detector
@@ -692,3 +729,52 @@ class DynamicMarkovBlanket(MarkovBlanket):
     def classify_dynamic_nodes(self, target_idx: int) -> Dict[str, Dict[str, List[int]]]:
         """Internal / blanket / external split for each time key."""
         return self.detect_dynamic_blanket(target_idx)['dynamic_classifications']
+
+    def estimate_lag_coefficients(self, target_idx: int, terms: str = 'detected',
+                                  level: float = 0.95) -> Dict[str, Any]:
+        """
+        Estimate autoregressive coefficients of ``target_t`` on lagged variables.
+
+        Args:
+            target_idx: Index of the target variable.
+            terms: ``'detected'`` regresses on the lag parents found at every
+                lag ``1..lag``; ``'all'`` regresses on the whole stacked past
+                (the unrestricted VAR row, which needs no selection).
+            level: Confidence level of the intervals.
+
+        Lagged edges are oriented by time, so the parent set is always
+        identified here, assuming no contemporaneous effects and no hidden
+        drivers. With ``terms='detected'`` the intervals ignore selection
+        uncertainty.
+
+        Returns:
+            Dictionary with ``target``, ``terms`` (rows with ``variable``,
+            ``lag``, ``name``, ``coefficient``, ``std_error``, ``ci_low``,
+            ``ci_high``), ``intercept``, ``residual_std``, ``df``, ``n`` and
+            ``level``.
+        """
+        from .estimation import coefficient_table, ols_with_inference
+
+        if terms not in ('detected', 'all'):
+            raise ValueError("terms must be 'detected' or 'all'")
+        self._check_index(target_idx)
+        if self.lag <= 0:
+            raise ValueError("lag coefficients need lag >= 1")
+        selected = []
+        for k in range(1, self.lag + 1):
+            parents = (self._lag_roles(target_idx, k)['parents'] if terms == 'detected'
+                       else list(range(self.n_vars)))
+            selected.extend((k, j) for j in parents)
+        values = self.lagged_data.to_numpy(dtype=float)
+        columns = [self._lag_column(j, k) for k, j in selected]
+        fit = ols_with_inference(values[:, target_idx], values[:, columns], level)
+        return {
+            'target': target_idx,
+            'level': level,
+            'terms': coefficient_table(fit, [j for _, j in selected], self.var_names,
+                                       lags=[k for k, _ in selected]),
+            'intercept': fit['intercept'],
+            'residual_std': fit['residual_std'],
+            'df': fit['df'],
+            'n': fit['n'],
+        }

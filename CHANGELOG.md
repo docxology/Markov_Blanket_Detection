@@ -76,7 +76,7 @@
 - The cognitive fixture is replaced by a graph whose orientations are
   identifiable. The old fixture's `X1 - X2` edge had a minimum population
   partial correlation of 0.014, too small for any test at `n = 200`.
-- 82 tests, all passing (including `test_benchmarks.py`, which checks Proposition 2); the 4 long-standing failures are resolved.
+- 93 tests, all passing (including `test_benchmarks.py`, which checks Proposition 2, and `test_estimation.py`); the 4 long-standing failures are resolved.
 
 ### Tooling
 
@@ -97,6 +97,38 @@
 - New `DMBD/benchmarks/` package: synthetic generators, metrics, a frozen
   copy of the legacy heuristic, and `run_manuscript_analysis.py`.
 - GitHub Actions runs the test suite and a quick manuscript-analysis check.
+
+### Calibration, parameter recovery, synthetic data
+
+- New `framework/estimation.py` and two estimators:
+  - `MarkovBlanket.estimate_parent_coefficients()` returns OLS structural
+    coefficients with standard errors and intervals. It does so only when the
+    target's parent set is identified, and otherwise reports why not.
+  - `DynamicMarkovBlanket.estimate_lag_coefficients()` estimates lag
+    coefficients on the detected lag parents (`terms='detected'`) or on the
+    whole past (`terms='all'`).
+- `benchmarks.synthetic` gains:
+  - `sample_sem` with `t3`, `uniform` and `laplace` noise at unit variance,
+    and `tanh` or `quadratic` links;
+  - `sensorimotor_var`, an action-perception loop with a known dynamical
+    blanket;
+  - `nonlinear_confounding`.
+- New `benchmarks.calibration` studies:
+  - CI-test size by *n* and conditioning-set size, for the revised and the
+    legacy test;
+  - robustness to non-Gaussian noise and to nonlinear confounding;
+  - power against Fisher-*z* theory;
+  - false lags under autocorrelation;
+  - false edges on an empty graph;
+  - an `alpha` sweep and noise-family robustness.
+- New `benchmarks.recovery` (coefficient RMSE and coverage, static and VAR)
+  and `benchmarks.worked_examples` (motifs, sensorimotor loop, nonlinear
+  failure). All of them run from `run_manuscript_analysis.py`, which writes
+  seven figures and eleven checked tables.
+- New guides `docs/EXAMPLES.md` and `docs/SYNTHETIC_DATA.md`.
+- The manuscript gains sections on calibration and parameter recovery and
+  on worked examples, plus four more verified references.
+- `render_preview.sh` and `preview.css` produce a local HTML and PDF preview.
 
 ### Documentation
 

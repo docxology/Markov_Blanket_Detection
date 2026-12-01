@@ -28,10 +28,13 @@ Three sources of error persist in the benchmarks.
    probability $\alpha$. False adjacencies, and the spurious colliders they
    create, therefore occur at a roughly constant rate however large $n$
    becomes. The consistency results for PC let $\alpha_n \to 0$ as $n$
-   grows [@kalisch2007]. Users with large samples should lower `alpha`. The
-   detector makes no multiplicity adjustment and offers no false-discovery-rate
-   control [@benjamini1995], so its role lists should be read as screening
-   output rather than as calibrated discoveries.
+   grows [@kalisch2007]. Section 5 supports lowering `alpha` with sample
+   size: at $n = 2000$, $\alpha = 0.001$ cut reversed labels and overclaimed
+   directions without losing blanket $F_1$. The detector makes no
+   multiplicity adjustment and offers no false-discovery-rate control
+   [@benjamini1995]. An empty 10-variable graph acquires at least one false
+   edge 92% of the time at $\alpha = 0.05$, so role lists should be read as
+   screening output rather than as calibrated discoveries.
 2. **Near-unfaithfulness.** Random signed weights produce cancelling paths.
    The original cognitive fixture shows how severe this can be: an edge
    whose minimum partial correlation is 0.014 is invisible at any realistic
@@ -43,12 +46,34 @@ Three sources of error persist in the benchmarks.
    at $n = 2000$ in 10-variable graphs. Per-target roles are more reliable
    than the whole graph.
 
+## Calibration and estimation
+
+The calibration results separate what can be trusted from what cannot.
+
+- **The test.** The revised Fisher-$z$ test is well calibrated for linear
+  dependence, including under heavy-tailed or bounded noise. Its power is
+  predictable, so the approximation in Section 3 can be used for
+  sample-size planning. The legacy test's anti-conservatism with large
+  conditioning sets would have inflated false edges exactly where the
+  search conditions on many variables.
+- **Coefficients.** Estimation adds little error once structure is right.
+  When a parent set is identified and correct, coefficients reach oracle
+  accuracy and nominal coverage. The practical limits are elsewhere: about
+  four in ten nodes have an unidentifiable parent set in random sparse DAGs,
+  and selected regressors leave intervals somewhat too narrow. For bounds
+  over the equivalence class, IDA is the principled extension
+  [@maathuis2009ida]. For valid intervals after selection, use the
+  unrestricted regression or post-selection methods [@berk2013posi].
+
 ## Lagged structure
 
 Conditioning on the rest of the past turns lag detection from a test of
 association into a test of conditional dependence. In the VAR benchmarks
 this kept precision at the level-$\alpha$ floor, whereas pairwise precision
-fell as data accumulated. Three caveats apply.
+fell as data accumulated. The calibration study isolates the cause. For
+independent but persistent series, pairwise tests report false lags at up to
+ten times the nominal rate, the spurious-regression effect
+[@granger1974spurious], while past-conditioned tests stay near it. Three caveats apply.
 
 - Contemporaneous effects are not conditioned on. A lagged "child" can
   therefore reflect a lagged effect transmitted through a contemporaneous
@@ -63,8 +88,8 @@ fell as data accumulated. Three caveats apply.
 
 ## Scope
 
-All tests assume linear-Gaussian dependence, no hidden common causes, and
-exchangeable rows. Non-Gaussian or nonlinear dependence calls for kernel or
+All tests assume linear dependence, no hidden common causes, and
+exchangeable rows; Gaussianity matters less than linearity (Section 5). Non-Gaussian or nonlinear dependence calls for kernel or
 other nonparametric conditional-independence tests. Latent confounding
 calls for FCI-type methods [@spirtes2000]. Neither is implemented.
 
