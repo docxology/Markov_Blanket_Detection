@@ -677,15 +677,20 @@ class GridworldMarkovAnalyzer:
         
         return anim
     
-    def analyze_and_visualize(self) -> Dict[str, str]:
+    def analyze_and_visualize(self, create_animation: bool = True) -> Dict[str, str]:
         """
-        Run a complete analysis and visualization pipeline.
-        
+        Run the heuristic partition and visualization pipeline.
+
         This method:
-        1. Uses PyTorch to infer the Markov Blanket partition (internal, blanket, external)
-        2. Creates visualizations of the inferred partition
-        3. Creates an animation showing the evolution of the partition over time
-        
+        1. Scores every cell as internal, blanket, or external with the
+           density and gradient heuristic of :meth:`infer_markov_blanket_partition`
+           (no conditional-independence testing is involved)
+        2. Creates visualizations of the scored partition
+        3. Optionally creates an animation of the partition over time
+
+        Args:
+            create_animation: Whether to render the MP4 animation (needs ffmpeg)
+
         Returns:
             Dictionary with paths to generated outputs
         """
@@ -707,10 +712,11 @@ class GridworldMarkovAnalyzer:
             output_paths[f'markov_partition_t{t}'] = t_viz_path
         
         # 3. Create animation of the evolving partition
-        print("Creating evolution animation...")
-        evolution_path = os.path.join(self.output_dir, 'markov_partition_evolution.mp4')
-        self.create_partition_evolution_animation(partition_probs, evolution_path)
-        output_paths['markov_partition_evolution'] = evolution_path
+        if create_animation:
+            print("Creating evolution animation...")
+            evolution_path = os.path.join(self.output_dir, 'markov_partition_evolution.mp4')
+            self.create_partition_evolution_animation(partition_probs, evolution_path)
+            output_paths['markov_partition_evolution'] = evolution_path
         
         print("Analysis and visualization complete!")
         return output_paths
@@ -1204,7 +1210,8 @@ def run_gridworld_dmbd_analysis(
     sigma: float = 2.0,
     threshold: float = 0.1,
     output_dir: str = 'output/gridworld_dmbd',
-    use_torch: bool = True
+    use_torch: bool = True,
+    skip_animation: bool = False
 ) -> Dict[str, str]:
     """
     Run a complete gridworld DMBD analysis pipeline using PyTorch inference.
@@ -1222,15 +1229,11 @@ def run_gridworld_dmbd_analysis(
         threshold: Threshold for determining significance in the inference
         output_dir: Directory to save outputs
         use_torch: Whether to use PyTorch for computations
-        
+        skip_animation: Skip both MP4 animations (useful without ffmpeg)
+
     Returns:
         Dictionary with paths to generated outputs
     """
-    # Ensure we're using PyTorch
-    if not use_torch:
-        print("Warning: For optimal results, setting use_torch=True")
-        use_torch = True
-    
     # Create output directory if it doesn't exist
     os.makedirs(output_dir, exist_ok=True)
     
@@ -1245,7 +1248,8 @@ def run_gridworld_dmbd_analysis(
         radius=radius,
         sigma=sigma,
         output_dir=simulation_dir,
-        use_torch=use_torch
+        use_torch=use_torch,
+        create_animation=not skip_animation
     )
     
     # 2. Analyze the simulation using PyTorch inference
@@ -1260,7 +1264,7 @@ def run_gridworld_dmbd_analysis(
     
     # 3. Run the analysis and visualization pipeline
     print("Running analysis and visualization pipeline...")
-    analysis_result = analyzer.analyze_and_visualize()
+    analysis_result = analyzer.analyze_and_visualize(create_animation=not skip_animation)
     
     # Combine all output paths
     output_paths = {
@@ -1282,7 +1286,8 @@ def run_gridworld_dmbd_analysis(
         f.write(f"Radius: {radius}\n")
         f.write(f"Sigma: {sigma}\n")
         f.write(f"Threshold: {threshold}\n")
-        f.write(f"Used PyTorch: {use_torch}\n\n")
+        f.write(f"Used PyTorch: {use_torch}\n")
+        f.write(f"Animations: {'skipped' if skip_animation else 'rendered'}\n\n")
         f.write("Generated outputs:\n")
         for category, paths in output_paths.items():
             f.write(f"  {category}:\n")

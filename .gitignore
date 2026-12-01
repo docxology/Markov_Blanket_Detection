@@ -20,3 +20,6 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# Manuscript build outputs (docs/manuscript/README.md)
+/output/

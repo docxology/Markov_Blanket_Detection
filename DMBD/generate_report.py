@@ -7,6 +7,7 @@ Generates an HTML report from test results and visualizations
 to improve accessibility and interpretability of the DMBD test suite.
 """
 
+import argparse
 import os
 import glob
 import json
@@ -16,10 +17,13 @@ from pathlib import Path
 import pickle
 import base64
 
-def generate_html_report():
-    """Generate a comprehensive HTML report from test outputs."""
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent / 'output' / 'test_run'
+
+
+def generate_html_report(output_dir: Path = DEFAULT_OUTPUT_DIR):
+    """Generate an HTML report from the outputs written by ``run_tests.py``."""
     # Set paths
-    output_dir = Path('output')
+    output_dir = Path(output_dir)
     figures_dir = output_dir / 'figures'
     data_dir = output_dir / 'data'
     analysis_dir = output_dir / 'analysis'
@@ -329,4 +333,7 @@ def generate_html_report():
     print(f"HTML report generated at {report_path}")
 
 if __name__ == "__main__":
-    generate_html_report() 
+    parser = argparse.ArgumentParser(description='Build an HTML report from DMBD test outputs')
+    parser.add_argument('--output-dir', type=Path, default=DEFAULT_OUTPUT_DIR,
+                        help=f'Directory written by run_tests.py (default: {DEFAULT_OUTPUT_DIR})')
+    generate_html_report(parser.parse_args().output_dir)

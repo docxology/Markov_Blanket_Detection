@@ -2,8 +2,23 @@
 Cognitive Identification in Markov Blankets
 ===========================================
 
-This module provides tools for identifying cognitive structures 
-within Markov blankets using information theoretic measures.
+Labels the members of an estimated Markov blanket with a descriptive
+"sensory / action / internal state" vocabulary and summarises them with
+Gaussian mutual-information scores.
+
+The mapping is a repository convention, not a derivation of the
+free-energy-principle partition into sensory, active, internal, and external
+states (Friston 2013; Parr et al. 2022). In this module, for a target node:
+
+* ``sensory``: oriented parents of the target (``j -> target``);
+* ``action``: oriented children of the target (``target -> j``);
+* ``internal_state``: spouses (other parents of the target's children);
+* ``unresolved``: neighbours whose edge direction is not identified;
+* ``below_threshold``: oriented parents/children whose Gaussian mutual
+  information with the target is below ``threshold``.
+
+Pearl's graphical blanket and the FEP's dynamical blanket are distinct
+constructs (Bruineberg et al. 2022); results here describe the former.
 """
 
 import torch
@@ -29,7 +44,7 @@ class CognitiveIdentification:
         """
         if isinstance(data, pd.DataFrame):
             self.data = data
-            self.tensor_data = torch.tensor(data.values, dtype=torch.float32)
+            self.tensor_data = torch.tensor(np.ascontiguousarray(data.to_numpy(dtype=float)), dtype=torch.float32)
         elif isinstance(data, torch.Tensor):
             self.tensor_data = data
             self.data = pd.DataFrame(data.numpy())
@@ -39,54 +54,57 @@ class CognitiveIdentification:
         # Create or store Markov blanket
         self.markov_blanket = markov_blanket or MarkovBlanket(data)
     
+    @staticmethod
+    def _structures_from_roles(roles: Dict[str, List[int]],
+                               strength: Optional[Dict[int, float]] = None,
+                               threshold: float = 0.0) -> Dict[str, List[int]]:
+        """Map blanket roles onto the sensory / action / internal-state labels."""
+        def strong(node: int) -> bool:
+            return strength is None or strength.get(node, np.inf) >= threshold
+
+        parents = roles.get('parents', [])
+        children = roles.get('children', [])
+        # A lagged variable can be both a parent and a child of the target
+        # (feedback across time steps); such two-way couplings are labelled
+        # internal state, as are spouses.
+        feedback = [n for n in parents if n in children]
+        sensory = [n for n in parents if n not in feedback and strong(n)]
+        action = [n for n in children if n not in feedback and strong(n)]
+        below = sorted({n for n in parents + children
+                        if n not in feedback and n not in sensory and n not in action})
+        labelled = set(sensory) | set(action) | set(below)
+        internal = sorted({n for n in feedback + roles.get('spouses', [])
+                           if n not in labelled})
+        unresolved = [n for n in roles.get('undirected', [])
+                      if n not in labelled and n not in internal]
+        return {
+            'sensory': sensory,
+            'action': action,
+            'internal_state': internal,
+            'unresolved': unresolved,
+            'below_threshold': below,
+        }
+
     def identify_cognitive_structures(self, target_idx: int, threshold: float = 0.0) -> Dict[str, List[int]]:
         """
-        Identify cognitive structures within a Markov blanket.
-        
+        Label the members of a target's Markov blanket.
+
         Args:
-            target_idx: Index of the target variable
-            threshold: Threshold for information flow to consider a connection significant
-            
+            target_idx: Index of the target variable.
+            threshold: Minimum Gaussian mutual information (nats) between the
+                target and an oriented parent or child for it to be labelled
+                ``sensory`` or ``action``; weaker ones go to ``below_threshold``.
+
         Returns:
-            structures: Dictionary with cognitive structures
+            Dictionary with ``sensory``, ``action``, ``internal_state``,
+            ``unresolved`` and ``below_threshold`` index lists (see module
+            docstring).
         """
-        # Get Markov blanket components
-        classifications = self.markov_blanket.classify_nodes(target_idx)
-        blanket_nodes = classifications['blanket']
-        
-        # Compute information flow from blanket nodes to target
-        info_flow = {}
-        if blanket_nodes:
-            info_flow = self._compute_information_flow(blanket_nodes, target_idx)
-        
-        # Identify sensory and action nodes based on information flow
-        sensory_nodes = []
-        action_nodes = []
-        
-        for node in blanket_nodes:
-            # Check if node is a parent or child
-            is_parent = node in classifications.get('parents', [])
-            is_child = node in classifications.get('children', [])
-            
-            # Sensory nodes are primarily parents (information flows to target)
-            if is_parent and not is_child:
-                sensory_nodes.append(node)
-            # Action nodes are primarily children (information flows from target)
-            elif is_child and not is_parent:
-                action_nodes.append(node)
-            # Nodes that are both parents and children are considered internal state
-            # as they have bidirectional information flow
-        
-        # Internal state nodes are those in the blanket that are neither sensory nor action
-        internal_state_nodes = [node for node in blanket_nodes 
-                              if node not in sensory_nodes and node not in action_nodes]
-        
-        return {
-            'sensory': sensory_nodes,
-            'action': action_nodes,
-            'internal_state': internal_state_nodes
-        }
-    
+        roles = self.markov_blanket.detect_roles(target_idx)
+        strength = {node: self.markov_blanket.compute_mutual_information(target_idx, node)
+                    for node in roles['parents'] + roles['children']}
+        return self._structures_from_roles(roles, strength, threshold)
+
     def _compute_information_flow(self, source_nodes: Union[int, List[int]], 
                                  target_nodes: Union[int, List[int]]) -> Dict[int, float]:
         """
@@ -142,6 +160,8 @@ class CognitiveIdentification:
         
         for source in source_nodes:
             for target in target_nodes:
+                if source == target:
+                    continue  # a variable's information about itself is unbounded
                 # Use mutual information as a measure of influence
                 mi = self.markov_blanket.compute_mutual_information(source, target)
                 total_influence += mi
@@ -151,15 +171,19 @@ class CognitiveIdentification:
     
     def compute_cognitive_metrics(self, structures: Dict[str, List[int]]) -> Dict[str, float]:
         """
-        Compute metrics related to cognitive structures.
-        
+        Compute descriptive summary scores for labelled blanket members.
+
+        The scores combine average pairwise Gaussian mutual information
+        between groups with group sizes. They are heuristic summaries chosen
+        by this repository, not established measures of cognition,
+        integration, or autonomy.
+
         Args:
-            structures: Dictionary with cognitive structures
-            
+            structures: Output of :meth:`identify_cognitive_structures`.
+
         Returns:
-            metrics: Dictionary with cognitive metrics
+            metrics: Dictionary of non-negative scores.
         """
-        target_idx = -1  # Will be set from the Markov blanket
         sensory_nodes = structures.get('sensory', [])
         action_nodes = structures.get('action', [])
         internal_state_nodes = structures.get('internal_state', [])
@@ -202,10 +226,13 @@ class CognitiveIdentification:
         Args:
             target_idx: Index of the target variable
             dynamic_blanket: Optional pre-initialized DynamicMarkovBlanket instance
-            threshold: Threshold for information flow to consider a connection significant
-            
+            threshold: Minimum Gaussian mutual information (nats) for an
+                oriented parent or child to be labelled sensory or action. For
+                lag ``k`` it is computed between ``target_t`` and ``j_{t-k}``
+                (parents) or between ``i_t`` and ``target_{t-k}`` (children).
+
         Returns:
-            temporal_structures: Dictionary with temporal cognitive structures
+            temporal_structures: Labels for ``'current'`` and each ``'lag_k'``.
         """
         # Initialize or use provided DynamicMarkovBlanket
         if dynamic_blanket is None:
@@ -215,45 +242,27 @@ class CognitiveIdentification:
         dynamic_result = dynamic_blanket.detect_dynamic_blanket(target_idx)
         dynamic_components = dynamic_result['dynamic_components']
         
-        # Process each time point
+        # Label each time key with the same convention as the static case;
+        # lagged edges are oriented by time, so only 'current' can be unresolved.
+        def gaussian_mi(r: float) -> float:
+            return float(-0.5 * np.log(max(1.0 - r * r, 1e-12)))
+
+        n_vars = dynamic_blanket.n_vars
+        corr = dynamic_blanket.lagged_corr_matrix
         temporal_structures = {}
-        
         for time_key, components in dynamic_components.items():
-            # Extract components for this time point
-            parents = components.get('parents', [])
-            children = components.get('children', [])
-            spouses = components.get('spouses', [])
-            
-            # Combine to get the full blanket
-            blanket_nodes = list(set(parents + children + spouses))
-            
-            # Identify sensory and action nodes
-            sensory_nodes = []
-            action_nodes = []
-            
-            for node in blanket_nodes:
-                # Check if node is a parent or child
-                is_parent = node in parents
-                is_child = node in children
-                
-                # Sensory nodes are primarily parents
-                if is_parent and not is_child:
-                    sensory_nodes.append(node)
-                # Action nodes are primarily children
-                elif is_child and not is_parent:
-                    action_nodes.append(node)
-            
-            # Internal state nodes are those in the blanket that are neither sensory nor action
-            internal_state_nodes = [node for node in blanket_nodes 
-                                  if node not in sensory_nodes and node not in action_nodes]
-            
-            # Store structures for this time point
-            temporal_structures[time_key] = {
-                'sensory': sensory_nodes,
-                'action': action_nodes,
-                'internal_state': internal_state_nodes
-            }
-        
+            if time_key == 'current':
+                strength = {node: dynamic_blanket.compute_mutual_information(target_idx, node)
+                            for node in components['parents'] + components['children']}
+            else:
+                k = int(time_key.split('_')[1])
+                strength = {node: gaussian_mi(corr[target_idx, k * n_vars + node])
+                            for node in components['parents']}
+                strength.update({node: gaussian_mi(corr[node, k * n_vars + target_idx])
+                                 for node in components['children']})
+            temporal_structures[time_key] = self._structures_from_roles(
+                components, strength, threshold)
+
         return temporal_structures
     
     def _compute_component_interaction(self, comp1: List[int], comp2: List[int]) -> float:

@@ -102,9 +102,11 @@ class TestDMBDAnalyzer(unittest.TestCase):
         self.assertIn('strengths', result)
         self.assertIn('blanket_size', result)
         
-        # Check specific results for X0
-        self.assertEqual(len(result['parents']), 0)  # X0 has no parents
-        self.assertEqual(set(result['children']), set([1, 2]))  # X0 has X1, X2 as children
+        # X0's neighbours X1 and X2 are found, but their direction is not
+        # identifiable from observational data (Markov equivalence).
+        self.assertEqual(result['parents'], [])
+        self.assertEqual(result['undirected'], [1, 2])
+        self.assertEqual(result['blanket_size'], 2)
     
     def test_detect_dynamic_markov_blanket(self):
         """Test detect_dynamic_markov_blanket method."""
