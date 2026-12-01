@@ -17,11 +17,17 @@ Verified against disk 2026-08-31 (`ls`, repo `README.md`, `git remote -v`).
   collider rules, Meek rules, past-conditioned lagged tests), partitioning,
   descriptive labelling, visualization.
 - `DMBD/src/` — `DMBDAnalyzer`, examples, gridworld simulator and analyzer.
-- `DMBD/benchmarks/` — synthetic generators, metrics, frozen legacy
-  heuristic, `run_manuscript_analysis.py` (regenerates every manuscript number).
-- `DMBD/tests/` — 82 unittest cases; `DMBD/output/` — historical archive (do
+- `DMBD/benchmarks/` — synthetic generators (`synthetic.py`), metrics,
+  frozen legacy heuristic, `calibration.py`, `recovery.py`,
+  `worked_examples.py`, and `run_manuscript_analysis.py` (regenerates every
+  manuscript number and figure).
+- `DMBD/framework/estimation.py` — OLS coefficient estimation used by
+  `estimate_parent_coefficients` / `estimate_lag_coefficients`.
+- `DMBD/tests/` — 93 unittest cases; `DMBD/output/` — historical archive (do
   not overwrite; fresh test runs go to git-ignored `DMBD/output/test_run/`).
-- `docs/` — usage, gridworld guide, manuscript (`docs/manuscript/`).
+- `docs/` — usage, worked examples (`EXAMPLES.md`), synthetic data
+  (`SYNTHETIC_DATA.md`), gridworld guide, manuscript (`docs/manuscript/`,
+  preview via `render_preview.sh`).
 - `README.md`, `CHANGELOG.md`, `CITATION.cff`, `LICENSE.md`, `TODO.md`,
   `.github/workflows/tests.yml`, `AGENTS.md` (this file).
 
@@ -44,10 +50,10 @@ Verified against disk 2026-08-31 (`ls`, repo `README.md`, `git remote -v`).
 - **Backlog (canonical):** `TODO.md` — add findings there, one line each.
 - **Run tests:** `python DMBD/run_tests.py` from any directory (needs the
   `DMBD/.venv` environment from the [setup guide](docs/USAGE.md); ffmpeg for
-  the MP4 tests). Verified 2026-12-01: 82 tests, 0 failures.
+  the MP4 tests). Verified 2026-12-01: 93 tests, 0 failures.
 - **Regenerate manuscript numbers:** `PYTHONPATH=DMBD python
   DMBD/benchmarks/run_manuscript_analysis.py --compare docs/manuscript/reference_results.json`
-  (~2 min; asserts fixture claims, compares benchmark rates within 0.02).
+  (~3 min; asserts fixture, example and calibration claims; compares 11 tables within 0.02).
 - **Semantics to preserve:** blanket membership is identifiable, edge
   direction only up to Markov equivalence; never "fix" a test by asserting an
   orientation the CPDAG leaves undirected.

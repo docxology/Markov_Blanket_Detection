@@ -19,6 +19,9 @@ If `download.pytorch.org` is unreachable, drop that `--index` line. PyPI's
 default `torch` wheel works, though it is larger. Install ffmpeg to render
 the gridworld MP4 animations.
 
+For runnable examples with known answers, see [EXAMPLES.md](EXAMPLES.md). For
+the generators behind the benchmarks, see [SYNTHETIC_DATA.md](SYNTHETIC_DATA.md).
+
 ## Inspect a static blanket
 
 Pass a DataFrame (or a NumPy array, or a CPU tensor) with one numeric
@@ -119,6 +122,26 @@ condition on the whole past, the detector warns and falls back to pairwise
 tests. Contemporaneous variables are not conditioned on, so a lagged child
 can reflect an effect transmitted through a same-time link.
 
+## Estimate effects after detection
+
+```python
+detector.estimate_parent_coefficients(2)
+# {'identified': True, 'parents': [0, 1],
+#  'terms': [{'name': 'a', 'coefficient': ..., 'std_error': ..., 'ci_low': ..., 'ci_high': ...}, ...],
+#  'intercept': ..., 'residual_std': ..., 'df': ..., 'n': ...}
+dmb.estimate_lag_coefficients(0)               # regress on detected lag parents
+dmb.estimate_lag_coefficients(0, terms="all")  # unrestricted VAR row
+```
+
+- **Static coefficients.** These are OLS estimates on the data's original
+  scale. They are returned only when every edge at the target is oriented.
+  With an `undirected` neighbour the parent set is unknown, and the result
+  is `identified=False` with a `reason`.
+- **Interval coverage.** Intervals condition on the selected regressors. For
+  lag terms selected from the same data they undercover; use `terms="all"`
+  when you need nominal coverage. The
+  [manuscript](manuscript/README.md) quantifies both cases.
+
 ## Analyzer and descriptive labels
 
 [`DMBDAnalyzer`](../DMBD/src/dmbd_analyzer.py) wraps the detectors. When
@@ -143,7 +166,7 @@ the free-energy principle's sensory, active, and internal partition.
 python DMBD/run_tests.py
 ```
 
-`DMBD/run_tests.py` discovers every module under `DMBD/tests/` (82 tests),
+`DMBD/run_tests.py` discovers every module under `DMBD/tests/` (93 tests),
 works from any directory, and writes `test_results.txt`, `dmbd_tests.log`
 and `test_summary.txt` to `DMBD/output/test_run/`. That directory is
 git-ignored; pass `--output-dir` to choose another. `bash

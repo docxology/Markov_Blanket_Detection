@@ -12,10 +12,12 @@ directory form the canonical source:
 | [00_abstract.md](00_abstract.md) | Abstract |
 | [01_introduction.md](01_introduction.md) | Motivation and contributions |
 | [02_background.md](02_background.md) | Blankets, Markov equivalence, PC and collider rules, faithfulness, Granger, FEP blankets; Proposition 1 |
-| [03_methods.md](03_methods.md) | Revised detector, lagged tests, legacy heuristic (Proposition 2), fixtures, benchmark design |
-| [04_results.md](04_results.md) | Fixture, order-sensitivity, cognitive-fixture, static and lagged benchmark results |
-| [05_discussion.md](05_discussion.md) | Interpretation, error sources, scope, relation to Beck and Ramstead |
-| [06_reproducibility.md](06_reproducibility.md) | How every number is regenerated; acknowledgments |
+| [03_methods.md](03_methods.md) | Revised detector, lagged tests, legacy heuristic (Proposition 2), fixtures, benchmark, calibration and recovery designs |
+| [04_results.md](04_results.md) | Structure recovery: fixture, order sensitivity, cognitive fixture, static and lagged benchmarks |
+| [05_calibration.md](05_calibration.md) | Test size and power, lagged false positives, empty-graph errors, `alpha` sweep, robustness, parameter recovery |
+| [06_examples.md](06_examples.md) | Worked examples: motifs, action–perception loop, nonlinear failure |
+| [07_discussion.md](07_discussion.md) | Interpretation, error sources, scope, relation to Beck and Ramstead |
+| [08_reproducibility.md](08_reproducibility.md) | How every number is regenerated; acknowledgments |
 | [99_references.md](99_references.md) | Bibliography placeholder |
 
 Every quantity in the text comes from
@@ -38,12 +40,11 @@ MPLBACKEND=Agg OMP_NUM_THREADS=1 PYTHONPATH=DMBD DMBD/.venv/bin/python \
   --compare docs/manuscript/reference_results.json
 ```
 
-The run takes about two minutes on one core. It writes
-`output/data/manuscript_results.json`, `static_benchmark.csv` and
-`lag_benchmark.csv`, plus `output/figures/fixture_roles.png`,
-`static_benchmark.png` and `lag_benchmark.png`. It asserts the deterministic
-fixture claims and exits non-zero if any benchmark rate differs from the
-reference by more than 0.02. The `output/` directory is git-ignored.
+The run takes about three minutes on one core. It writes
+`output/data/manuscript_results.json`, eleven CSV tables, and seven figures
+under `output/figures/`. It asserts the deterministic fixture and example
+claims and the qualitative calibration findings. It exits non-zero if any
+tabulated rate differs from the reference by more than 0.02. The `output/` directory is git-ignored.
 `--quick` performs a short smoke run, and `--write-reference` refreshes the
 reference after an intentional change.
 
@@ -82,12 +83,14 @@ uv run --no-sync python scripts/pipeline/stage_04_validate.py --project working/
 The PDF and HTML appear under `output/pdf/` and `output/web/` of the working
 project, and validation reports under `output/reports/`. Figures are
 referenced as `../../output/figures/*.png` relative to this directory, so
-they resolve once the analysis has been run. For a quick local preview
-without the template, use Pandoc directly:
+they resolve once the analysis has been run. For a local preview without the template, run:
 
 ```bash
-pandoc docs/manuscript/0*.md docs/manuscript/99_references.md \
-  --citeproc --bibliography docs/manuscript/references.bib \
-  --resource-path docs/manuscript --mathjax --standalone \
-  -o output/manuscript.html
+bash docs/manuscript/render_preview.sh
 ```
+
+The script writes `output/manuscript/manuscript.html`, a self-contained file
+with embedded figures, MathML and resolved citations. It also writes
+`manuscript.pdf`, printed by headless Chrome or Chromium, when a browser is
+available. It needs Pandoc 2.19 or later, and
+[preview.css](preview.css) styles both outputs.

@@ -41,7 +41,7 @@ marked open.
       role tests asserted orientations that are not identifiable (now assert
       the CPDAG); the cognitive fixture was effectively unfaithful (replaced);
       the information-flow test checked target keys for a source-keyed
-      result. 82 tests, 0 failures. Original note: Measured 2026-08-31 with
+      result. 93 tests, 0 failures. Original note: Measured 2026-08-31 with
       `cd DMBD && .venv/bin/python run_tests.py` (venv deps verified):
       41 tests, 4 failures — test_detect_blanket,
       test_detect_dynamic_blanket (test_markov_blanket.py);
@@ -97,4 +97,6 @@ no longer forces PyTorch; WFZ-04 script removed.
 - [ ] Support latent confounding (FCI/PAG output) or document detection of bidirected evidence beyond `conflicts`.
 - [ ] Run the statistical detector inside the gridworld pipeline and compare with the density heuristic it currently renders.
 - [ ] Benchmark DMBD against pyDMBD (Beck & Ramstead 2025) on shared synthetic systems with known objects and boundaries.
+- [ ] Offer IDA-style effect bounds for targets whose parent set is not identified (Maathuis et al. 2009); `estimate_parent_coefficients` currently declines.
+- [ ] Offer post-selection-valid intervals for detected lag terms (selected-term coverage is 86–92%; manuscript §5.4).
 - [ ] Publish a release (tag v0.2.0) once CI is green; add `date-released` to CITATION.cff then.

@@ -35,8 +35,19 @@ This revision explains and repairs the remaining discrepancies:
 5. We quantify the old and new behaviour in seeded benchmarks. We also show
    that one former fixture was too close to unfaithful for any test-based
    method to pass.
+6. We calibrate the statistical machinery. We measure the conditional
+   independence test's size and power, lagged false positives under
+   autocorrelation, false edges on an empty graph, the effect of the
+   significance level, and robustness to non-Gaussian noise and
+   nonlinearity.
+7. We add coefficient estimation on detected structure and measure
+   parameter recovery against an oracle. We also work through small
+   examples with known answers, including an action–perception loop whose
+   internal states' lagged blanket is recovered exactly.
 
-Section 2 reviews the theory. Section 3 describes the detector,
-fixtures, and benchmarks. Section 4 reports results, and Section 5 discusses
-limitations, including how DMBD's graphical blankets differ from the
-dynamical blankets of the free-energy principle.
+Section 2 reviews the theory, and Section 3 describes the detector, the
+fixtures, and the study designs. Section 4 reports structure recovery,
+Section 5 calibration and parameter recovery, and Section 6 the worked
+examples. Section 7 discusses limitations, including how DMBD's graphical
+blankets differ from the dynamical blankets of the free-energy principle.
+Section 8 explains how every number is regenerated.

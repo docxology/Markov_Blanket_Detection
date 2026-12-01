@@ -16,6 +16,11 @@ Outputs
 ``<root>/figures/fixture_roles.png``       Figure 1
 ``<root>/figures/static_benchmark.png``    Figure 2
 ``<root>/figures/lag_benchmark.png``       Figure 3
+``<root>/figures/calibration.png``         Figure 4
+``<root>/figures/alpha_sweep.png``         Figure 5
+``<root>/figures/parameter_recovery.png``  Figure 6
+``<root>/figures/sensorimotor_loop.png``   Figure 7
+plus one CSV per calibration and recovery table in ``<root>/data``.
 
 The deterministic fixture claims are asserted. ``--compare`` additionally
 checks every benchmark summary against the committed reference within
@@ -46,6 +51,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
 import scipy  # noqa: E402
 
+from benchmarks import calibration, recovery, worked_examples  # noqa: E402
 from benchmarks.legacy import LegacyMarkovBlanket  # noqa: E402
 from benchmarks.metrics import (Tally, score_lagged, score_static,  # noqa: E402
                                 summarize_lagged, summarize_static)
@@ -419,9 +425,181 @@ def figure_lag(frame: pd.DataFrame, path: Path) -> None:
     plt.close(fig)
 
 
+PALETTE = ('#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac')
+MARKERS = ('o', 's', 'D', '^', 'v')
+
+
+def _reference_line(ax, y: float, label: str) -> None:
+    """Dashed grey reference line, labelled through the axis legend."""
+    ax.axhline(y, color='#9a9a9a', linewidth=1, linestyle=(0, (4, 3)), zorder=0, label=label)
+
+
+def _line(ax, x, y, k: int, label: str, linestyle: str = '-', yerr=None):
+    ax.errorbar(x, y, yerr=yerr, color=PALETTE[k], marker=MARKERS[k], linestyle=linestyle,
+                linewidth=2, markersize=6, capsize=2, label=label,
+                markeredgecolor='white', markeredgewidth=0.8)
+
+
+def figure_calibration(size: pd.DataFrame, power: pd.DataFrame, lag: pd.DataFrame,
+                       path: Path) -> None:
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.7), layout='constrained')
+    ax = axes[0]
+    k = 0
+    for n in (30, 120):
+        for test, ls in (('revised', '-'), ('legacy', '--')):
+            sub = size[(size['n'] == n) & (size['test'] == test)].sort_values('cond_size')
+            if len(sub):
+                _line(ax, sub['cond_size'], sub['size_0.05'], k,
+                      f"{'Revised' if test == 'revised' else 'Legacy'} test, n = {n}", ls,
+                      yerr=1.96 * sub['size_0.05_mcse'])
+                k += 1
+    ax.set_xlabel('Conditioning-set size |S|', fontsize=9, color=MUTED)
+    ax.set_ylabel('Type I error at alpha = 0.05', fontsize=9, color=TEXT)
+    _style_axis(ax)
+    _reference_line(ax, 0.05, 'nominal alpha')
+    ax.legend(fontsize=7, frameon=False, loc='upper left')
+
+    ax = axes[1]
+    for k, n in enumerate(sorted(power['n'].unique())):
+        sub = power[power['n'] == n].sort_values('rho')
+        ax.plot(sub['rho'], sub['theoretical_power'], color=PALETTE[k], linewidth=1.5, alpha=0.8)
+        ax.errorbar(sub['rho'], sub['empirical_power'], yerr=1.96 * sub['mcse'], color=PALETTE[k],
+                    marker=MARKERS[k], linestyle='none', markersize=6, capsize=2,
+                    markeredgecolor='white', markeredgewidth=0.8, label=f'n = {n}')
+    ax.set_xlabel('Partial correlation rho (|S| = 2)', fontsize=9, color=MUTED)
+    ax.set_ylabel('Power at alpha = 0.05', fontsize=9, color=TEXT)
+    ax.set_ylim(-0.02, 1.02)
+    _style_axis(ax)
+    ax.legend(fontsize=7, frameon=False, loc='lower right',
+              title='markers: simulated\nlines: Fisher-z theory', title_fontsize=7)
+
+    ax = axes[2]
+    k = 0
+    for T in sorted(lag['T'].unique()):
+        for method, ls in (('pairwise', '--'), ('past', '-')):
+            sub = lag[(lag['T'] == T) & (lag['method'] == method)].sort_values('phi')
+            _line(ax, sub['phi'], sub['false_positive_rate'], k,
+                  f"{'Pairwise' if method == 'pairwise' else 'Past-conditioned'}, T = {T}", ls,
+                  yerr=1.96 * sub['mcse'])
+            k += 1
+    ax.set_xlabel('Autocorrelation phi of independent series', fontsize=9, color=MUTED)
+    ax.set_ylabel('False lag-parent rate', fontsize=9, color=TEXT)
+    _style_axis(ax)
+    _reference_line(ax, 0.05, 'nominal alpha')
+    ax.legend(fontsize=7, frameon=False, loc='upper left')
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def figure_alpha(sweep: pd.DataFrame, null: pd.DataFrame, path: Path) -> None:
+    fig, axes = plt.subplots(1, 4, figsize=(13, 3.4), layout='constrained')
+    specs = (('blanket_precision', 'Blanket precision'), ('blanket_recall', 'Blanket recall'),
+             ('identifiable_orientation_accuracy', 'Correct direction,\nidentifiable edges'))
+    for ax, (metric, label) in zip(axes, specs):
+        for k, n in enumerate(sorted(sweep['n'].unique())):
+            sub = sweep[sweep['n'] == n].sort_values('alpha')
+            _line(ax, sub['alpha'], sub[metric], k, f'n = {n}')
+        ax.set_xscale('log')
+        ax.set_ylim(0.5, 1.01)
+        ax.set_ylabel(label, fontsize=9, color=TEXT)
+        ax.set_xlabel('alpha', fontsize=9, color=MUTED)
+        _style_axis(ax)
+    axes[0].legend(fontsize=8, frameon=False, loc='lower left')
+    ax = axes[3]
+    _line(ax, null['alpha'], null['false_edge_rate'], 2, 'observed')
+    grid = np.array(sorted(null['alpha']))
+    ax.plot(grid, grid, color='#9a9a9a', linestyle=(0, (4, 3)), linewidth=1, label='rate = alpha')
+    ax.set_xscale('log')
+    ax.set_yscale('log')
+    ax.set_ylim(1e-4, 0.2)
+    ax.set_xlabel('alpha', fontsize=9, color=MUTED)
+    ax.set_ylabel('False-edge rate, empty graph', fontsize=9, color=TEXT)
+    _style_axis(ax)
+    ax.legend(fontsize=8, frameon=False, loc='upper left')
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def figure_recovery(static: pd.DataFrame, lag: pd.DataFrame, path: Path) -> None:
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.6), layout='constrained')
+    ax = axes[0]
+    _line(ax, static['n'], static['rmse_identified'], 1, 'Detected parents, all identified nodes', '--')
+    _line(ax, static['n'], static['rmse_correct_sets'], 2, 'Detected parents, correct sets')
+    _line(ax, static['n'], static['rmse_oracle'], 0, 'True parents (oracle)', ':')
+    ax.set_ylabel('Coefficient RMSE (static)', fontsize=9, color=TEXT)
+    ax.set_ylim(0, 0.5)
+    ax.legend(fontsize=7, frameon=False, loc='center right')
+    ax = axes[1]
+    _line(ax, static['n'], static['coverage_correct_sets'], 2, 'Static, correct sets')
+    _line(ax, static['n'], static['coverage_oracle'], 0, 'Static, oracle', ':')
+    for k, (mode, metric, label) in enumerate((
+            ('detected', 'coverage_all_terms', 'VAR, detected terms'),
+            ('all', 'coverage_all_terms', 'VAR, all terms'))):
+        sub = lag[lag['terms'] == mode].sort_values('T')
+        _line(ax, sub['T'], sub[metric], 3 + k, label, '--' if mode == 'detected' else '-.')
+    ax.set_ylim(0.8, 1.0)
+    ax.set_ylabel('95% interval coverage', fontsize=9, color=TEXT)
+    _reference_line(ax, 0.95, 'nominal 95%')
+    ax.legend(fontsize=7, frameon=False, loc='lower right', ncol=2)
+    ax = axes[2]
+    _line(ax, static['n'], static['identified_rate'], 0, 'Parent set identified')
+    _line(ax, static['n'], static['correct_parent_set_rate'], 2, 'Correct, if identified')
+    ax.set_ylim(0, 1.02)
+    ax.set_ylabel('Share of nodes', fontsize=9, color=TEXT)
+    ax.legend(fontsize=7, frameon=False, loc='lower right')
+    for ax in axes:
+        ax.set_xscale('log')
+        ticks = sorted(static['n'].unique())
+        ax.set_xticks(ticks, [str(t) for t in ticks])
+        ax.minorticks_off()
+        ax.set_xlabel('Sample size n (series length T)', fontsize=9, color=MUTED)
+        _style_axis(ax)
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def figure_sensorimotor(example: Dict[str, Any], path: Path) -> None:
+    names = ['external', 'sensory', 'internal', 'active']
+    fig, axes = plt.subplots(1, 2, figsize=(8.6, 3.9), layout='constrained')
+    for ax, key, title in ((axes[0], 'true_lag_matrix', 'True lag-1 coupling A'),
+                           (axes[1], 'estimated_lag_matrix', 'Estimated (detected terms)')):
+        M = np.array(example[key])
+        ax.imshow(M, cmap='Blues', vmin=0, vmax=0.6)
+        for i in range(4):
+            for j in range(4):
+                if M[i, j] != 0:
+                    ax.text(j, i, f'{M[i, j]:.2f}', ha='center', va='center', fontsize=9,
+                            color='white' if M[i, j] > 0.35 else TEXT)
+        ax.set_xticks(range(4), [f'{n}\n(t-1)' for n in names], fontsize=8)
+        ax.set_yticks(range(4), [f'{n} (t)' for n in names], fontsize=8)
+        ax.tick_params(length=0, colors=MUTED)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        ax.set_title(title, fontsize=10, color=TEXT)
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
 # ---------------------------------------------------------------------------
 # Driver
 # ---------------------------------------------------------------------------
+
+#: Tables compared against the reference, with the columns that key their rows.
+TABLES = {
+    'static_benchmark': ('n', 'method'),
+    'lag_benchmark': ('T', 'method'),
+    'ci_size': ('n', 'cond_size', 'test'),
+    'ci_robustness': ('scenario', 'n', 'cond_size'),
+    'ci_power': ('n', 'rho'),
+    'lag_calibration': ('T', 'phi', 'method'),
+    'structural_null': ('alpha',),
+    'alpha_sweep': ('n', 'alpha'),
+    'noise_robustness': ('noise', 'link'),
+    'static_recovery': ('n',),
+    'lag_recovery': ('T', 'terms'),
+}
+#: Columns never compared (uncertainty, timing, bookkeeping).
+UNCOMPARED = ('seconds_per_graph', 'reps', 'tests', 'replicates')
 
 def check_fixture_claims(results: Dict[str, Any]) -> None:
     """Assert the deterministic statements made in the manuscript text."""
@@ -440,28 +618,54 @@ def check_fixture_claims(results: Dict[str, Any]) -> None:
     d = results['dynamic_fixture']
     assert d['lag_shape'] == [80, 10]
     assert d['pr3_example_lag_parents_of_y'] == {'pairwise': [0, 1], 'past': [0]}
+    e = results['worked_examples']
+    motifs = e['three_node_motifs']
+    assert motifs['chain A -> B -> C']['roles_of_B']['undirected'] == ['A', 'C']
+    assert motifs['fork A <- B -> C']['roles_of_B']['undirected'] == ['A', 'C']
+    assert motifs['collider A -> B <- C']['roles_of_B']['parents'] == ['A', 'C']
+    loop = e['sensorimotor_loop']
+    assert loop['internal_lag_blanket'] == ['active', 'sensory']
+    assert not loop['external_in_internal_lag_blanket']
+    assert loop['max_abs_coefficient_error'] < 0.05
+    assert e['nonlinear_failure']['spurious_X_Y_edge']
+
+
+def check_calibration_claims(results: Dict[str, Any]) -> None:
+    """Qualitative calibration statements (full runs only; Monte Carlo based)."""
+    size = pd.DataFrame(results['ci_size'])
+    cell = size[(size['n'] == 30) & (size['cond_size'] == 20)].set_index('test')['size_0.05']
+    assert cell['legacy'] > 0.2 and cell['revised'] < 0.08, cell.to_dict()
+    lag = pd.DataFrame(results['lag_calibration'])
+    worst = lag[(lag['phi'] == 0.9) & (lag['T'] == 500)].set_index('method')['false_positive_rate']
+    assert worst['pairwise'] > 0.3 and worst['past'] < 0.1, worst.to_dict()
+    conf = pd.DataFrame(results['ci_robustness'])
+    assert conf[conf['scenario'].str.startswith('X <- Z')]['size_0.05'].min() > 0.9
 
 
 def compare_with_reference(results: Dict[str, Any], reference: Dict[str, Any],
                            tolerance: float) -> List[str]:
     problems = []
-    for table in ('static_benchmark', 'lag_benchmark'):
-        key_cols = ('n', 'method') if table == 'static_benchmark' else ('T', 'method')
+    for table, key_cols in TABLES.items():
+        if table not in reference:
+            problems.append(f'{table}: missing from the reference')
+            continue
         ref_rows = {tuple(r[k] for k in key_cols): r for r in reference[table]}
         for row in results[table]:
-            ref = ref_rows.get(tuple(row[k] for k in key_cols))
+            key = tuple(row[k] for k in key_cols)
+            ref = ref_rows.get(key)
             if ref is None:
-                problems.append(f'{table}: no reference row for {row}')
+                problems.append(f'{table}: no reference row for {key}')
                 continue
             for metric, value in row.items():
-                if metric.endswith('_ci') or metric == 'seconds_per_graph' or metric in key_cols:
+                if (metric in key_cols or metric in UNCOMPARED or metric.endswith('_ci')
+                        or metric.endswith('_mcse') or metric == 'mcse'):
                     continue
                 expected = ref.get(metric)
                 if isinstance(value, float) and isinstance(expected, (int, float)):
                     if math.isnan(value) and math.isnan(expected):
                         continue
                     if not abs(value - expected) <= tolerance:
-                        problems.append(f'{table} {row[key_cols[0]]} {row["method"]} {metric}: '
+                        problems.append(f'{table} {key} {metric}: '
                                         f'{value:.4f} vs reference {expected:.4f}')
     return problems
 
@@ -496,8 +700,12 @@ def main(argv=None) -> int:
     lengths = (100, 250, 500, 1000, 2000)
     replicates = args.replicates
     cognitive_seeds = 300
+    cal = dict(size_reps=2000, power_reps=2000, lag_reps=200, null_reps=100,
+               size_n=(30, 60, 120, 500), power_n=(50, 100, 250, 1000))
     if args.quick:
         sizes, lengths, replicates, cognitive_seeds = (100, 500), (100, 500), 3, 20
+        cal = dict(size_reps=100, power_reps=100, lag_reps=10, null_reps=10,
+                   size_n=(30, 120), power_n=(50, 250))
 
     data_dir = args.output_root / 'data'
     fig_dir = args.output_root / 'figures'
@@ -508,7 +716,9 @@ def main(argv=None) -> int:
     results: Dict[str, Any] = {
         'config': {'static_sizes': list(sizes), 'lag_lengths': list(lengths),
                    'replicates': replicates, 'static_n_vars': 10, 'static_expected_degree': 2.0,
-                   'lag_n_vars': 5, 'alpha': 0.05, 'cognitive_seeds': cognitive_seeds},
+                   'lag_n_vars': 5, 'alpha': 0.05, 'cognitive_seeds': cognitive_seeds,
+                   'calibration': {k: list(v) if isinstance(v, tuple) else v
+                                   for k, v in cal.items()}},
         'environment': {'python': platform.python_version(), 'numpy': np.__version__,
                         'scipy': scipy.__version__, 'pandas': pd.__version__},
     }
@@ -524,17 +734,43 @@ def main(argv=None) -> int:
     lagged.to_csv(data_dir / 'lag_benchmark.csv', index=False)
     results['static_benchmark'] = static.to_dict(orient='records')
     results['lag_benchmark'] = lagged.to_dict(orient='records')
+
+    tables = {
+        'ci_size': calibration.ci_test_size(sizes=cal['size_n'], reps=cal['size_reps']),
+        'ci_robustness': calibration.ci_test_robustness(reps=cal['size_reps']),
+        'ci_power': calibration.ci_test_power(sizes=cal['power_n'], reps=cal['power_reps']),
+        'lag_calibration': calibration.lag_test_calibration(reps=cal['lag_reps']),
+        'structural_null': calibration.structural_null(reps=cal['null_reps']),
+        'alpha_sweep': calibration.alpha_sweep(sizes=(250, 2000) if not args.quick else (250,),
+                                               replicates=replicates),
+        'noise_robustness': calibration.noise_robustness(replicates=replicates),
+        'static_recovery': recovery.static_recovery(sizes=sizes, replicates=replicates),
+        'lag_recovery': recovery.lag_recovery(lengths=lengths, replicates=replicates),
+    }
+    for name, frame in tables.items():
+        frame.to_csv(data_dir / f'{name}.csv', index=False)
+        results[name] = frame.to_dict(orient='records')
+    results['worked_examples'] = worked_examples.all_examples()
     results['runtime_seconds'] = time.time() - started
     check_fixture_claims(results)
+    if not args.quick:
+        check_calibration_claims(results)
 
     figure_fixture(results['static_fixture'], fig_dir / 'fixture_roles.png')
     figure_static(static, fig_dir / 'static_benchmark.png')
     figure_lag(lagged, fig_dir / 'lag_benchmark.png')
+    figure_calibration(tables['ci_size'], tables['ci_power'], tables['lag_calibration'],
+                       fig_dir / 'calibration.png')
+    figure_alpha(tables['alpha_sweep'], tables['structural_null'], fig_dir / 'alpha_sweep.png')
+    figure_recovery(tables['static_recovery'], tables['lag_recovery'],
+                    fig_dir / 'parameter_recovery.png')
+    figure_sensorimotor(results['worked_examples']['sensorimotor_loop'],
+                        fig_dir / 'sensorimotor_loop.png')
 
     clean = _jsonable(results)
     (data_dir / 'manuscript_results.json').write_text(json.dumps(clean, indent=2) + '\n')
     if args.write_reference:
-        reference = {k: clean[k] for k in ('config', 'static_benchmark', 'lag_benchmark')}
+        reference = {k: clean[k] for k in ('config',) + tuple(TABLES)}
         args.write_reference.write_text(json.dumps(reference, indent=2) + '\n')
 
     print(f"Wrote {data_dir} and {fig_dir} in {results['runtime_seconds']:.1f} s")

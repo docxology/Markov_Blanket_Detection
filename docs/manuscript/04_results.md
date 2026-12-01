@@ -1,4 +1,4 @@
-# Results
+# Structure recovery
 
 ## Static fixture
 
@@ -23,7 +23,7 @@ conditional-independence tests.
 
 : Table 1. Fixture agreement. A target counts once per row.
 
-![Blanket roles in the static fixture. Rows are targets and columns are blanket members. Panels show the generating DAG, the roles identifiable from observational data, the legacy heuristic, and the revised detector.](../../output/figures/fixture_roles.png)
+![Figure 1. Blanket roles in the static fixture. Rows are targets and columns are blanket members. Panels show the generating DAG, the roles identifiable from observational data, the legacy heuristic, and the revised detector.](../../output/figures/fixture_roles.png)
 
 **Order dependence.** The orientation at $X_3$ rests on a near-cancellation.
 Conditioning on the common child $X_3$ induces a negative association between
@@ -99,7 +99,7 @@ Figure 2 and Table 2 summarize 200 random DAGs (40 per sample size).
 
 : Table 2. Static benchmark (10 variables, expected degree 2, 40 DAGs per row). Rates are micro-averaged; the full table, including $n = 250$ and $n = 1000$ and 95% intervals, is written to `output/data/static_benchmark.csv`.
 
-![Static benchmark. Means with 95% intervals over 40 random DAGs per sample size. Left: blanket membership $F_1$. Centre: share of identifiable edges given the correct direction. Right: share of unidentifiable edges given a direction anyway.](../../output/figures/static_benchmark.png)
+![Figure 2. Static benchmark. Means with 95% intervals over 40 random DAGs per sample size. Left: blanket membership $F_1$. Centre: share of identifiable edges given the correct direction. Right: share of unidentifiable edges given a direction anyway.](../../output/figures/static_benchmark.png)
 
 Learning a 10-variable graph and reading off all ten blankets took 0.02–0.05
 seconds with PC-stable (the re-testing collider rules cost about twice the
@@ -136,4 +136,4 @@ falls from 0.47 to 0.24 under pairwise tests.
 
 : Table 3. Lag-1 parent recovery in five-variable VAR(1) models (40 per row).
 
-![Lagged benchmark. Means with 95% intervals over 40 random VAR(1) models per series length. Left: lag-1 parent precision. Right: recall.](../../output/figures/lag_benchmark.png)
+![Figure 3. Lagged benchmark. Means with 95% intervals over 40 random VAR(1) models per series length. Left: lag-1 parent precision. Right: recall.](../../output/figures/lag_benchmark.png)

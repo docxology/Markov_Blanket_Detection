@@ -142,3 +142,91 @@ Gaussian, and 200 burn-in steps are discarded. Pairwise and past-conditioned
 lag-1 parents are scored for precision and recall against the true lag
 matrix. Uncertainty bands are $\pm 1.96$ standard errors of per-replicate
 values. Every quantity is produced by `DMBD/benchmarks/run_manuscript_analysis.py`.
+
+## Coefficient estimation
+
+Once a target's parent set is known, the coefficients of its linear
+structural equation are identified and can be estimated by ordinary least
+squares (OLS). `estimate_parent_coefficients` returns them with $t$-based
+standard errors and intervals, but only when every edge at the target is
+oriented. If any neighbour is undirected, it reports `identified=False`:
+regressing on a child would bias every coefficient. Bounds over the whole
+equivalence class are the subject of IDA [@maathuis2009ida].
+`estimate_lag_coefficients` regresses $T_t$ on the detected lag parents.
+With `terms='all'` it regresses on the whole stacked past, which is the
+unrestricted VAR equation. Intervals computed after selecting regressors
+from the same data ignore the selection step and need not keep their
+nominal coverage [@leeb2005; @berk2013posi]. The recovery study measures
+how much this matters here.
+
+## Calibration studies
+
+Each cell of each study uses its own seeded generator.
+
+1. **Size of the CI test.** For $n \in \{30, 60, 120, 500\}$ and
+   conditioning-set sizes $|S| \in \{0, 1, 3, 5, 10, 20\}$ (whenever
+   $n - |S| - 3 \ge 1$), we draw 2000 datasets of independent standard
+   normals. On each we test $X_0 \perp X_1 \mid S$ with the revised Fisher-$z$
+   test and with the legacy test. The legacy test is a Pearson test with
+   $n - 2$ degrees of freedom on the two variables' residuals after
+   regression on $S$. We record rejection rates at $\alpha = 0.05$ and
+   $0.01$, and the Kolmogorov–Smirnov distance of the $p$-values from
+   uniform.
+2. **Robustness.** We repeat the size study at $n = 100$, $|S| \in \{0, 5\}$,
+   with Student-$t_3$, uniform, and Laplace noise scaled to unit variance.
+   We also run the nonlinear-confounding design
+   $X = Z^2 + e$, $Y = Z^2 + e'$, in which $X \perp Y \mid Z$ holds but
+   is not expressible as a vanishing partial correlation.
+3. **Power.** At $|S| = 2$, we draw $(X_0, X_1)$ bivariate normal with
+   correlation $\rho \in \{0, 0.05, 0.1, 0.2, 0.3, 0.5\}$ and independent of
+   $S$, so the partial correlation is $\rho$. We compare empirical power at
+   $\alpha = 0.05$ with the Fisher-$z$ approximation
+   $\Phi(\operatorname{artanh}(\rho)\sqrt{n-|S|-3} - z_{0.975})
+   + \Phi(-\operatorname{artanh}(\rho)\sqrt{n-|S|-3} - z_{0.975})$.
+4. **Lagged tests under autocorrelation.** We simulate three independent
+   AR(1) series with coefficient $\phi \in \{0, 0.3, 0.6, 0.9\}$, of length
+   $T \in \{100, 500\}$, with 200 replicates each. Any reported cross-lag
+   parent is false. Autocorrelation inflates the variance of a sample
+   cross-correlation between independent series. This is the mechanism
+   behind spurious regressions [@granger1974spurious], and conditioning on
+   the past is expected to remove it.
+5. **Empty graph.** For 10 independent variables, $n = 500$, and
+   $\alpha \in \{0.001, 0.01, 0.05, 0.1\}$ (100 replicates each), we count
+   the false adjacencies the detector reports.
+6. **Significance level and model violations.** We rerun the static
+   benchmark's graphs at $n \in \{250, 2000\}$ under each $\alpha$ above.
+   Separately, at $n = 1000$, we draw new graphs with $t_3$, uniform, or
+   Laplace noise, or with a $\tanh$ link.
+
+## Parameter-recovery studies
+
+**Static.** On the static benchmark's graphs (same seeds), we call
+`estimate_parent_coefficients` for every node. We record three things: the
+share of nodes whose parent set is identified, the share of those whose
+detected parents are exactly the true parents, and the coefficient error.
+Errors are computed over the union of true and detected parents, with a
+missed parent counting as an estimate of 0 and a false parent having true
+value 0. For nodes with correctly detected parents we also report bias and
+95% interval coverage. An oracle that regresses every node on its true
+parents gives the benchmark.
+
+**Lagged.** On the lagged benchmark's VAR(1) models, we compare regression
+on detected lag parents with the unrestricted regression on the whole past.
+For each we report RMSE over the full coefficient row and interval
+coverage.
+
+## Worked examples
+
+Three small systems with known answers are documented in `docs/EXAMPLES.md`
+and asserted by the analysis script.
+
+1. **Three-node motifs.** The chain $A \to B \to C$, the fork
+   $A \leftarrow B \to C$, and the collider $A \to B \leftarrow C$, with
+   weights 0.8 and $n = 1000$.
+2. **Action–perception loop.** A VAR(1) ring
+   external $\to$ sensory $\to$ internal $\to$ active $\to$ external, with
+   couplings 0.5, self-loops 0.4, and $T = 2000$. Here the internal state
+   reaches the external state only through sensory and active states, the
+   sparse-coupling sense of a blanket [@friston2023].
+3. **Nonlinear confounding.** The design from calibration study 2, at
+   $n = 1000$.
