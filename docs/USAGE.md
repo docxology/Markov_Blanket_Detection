@@ -51,10 +51,9 @@ Use equal group sizes and a consistent row order. It does not join
 longitudinal records by identity. Without a time column, rows are treated
 as successive times.
 
-The current `lag_1` result does not establish an absence of temporal
-dependence. The implementation dispatches lagged indices to a test
-bounded by the original number of variables, so these indices are
-treated as out of range. Inspect the assembled `lagged_data` separately.
+The `lag_1` roles come from pairwise tests between current columns and
+the previous time step's columns of the assembled `lagged_data`. They do
+not condition on other variables.
 
 ## Verify locally
 
