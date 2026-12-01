@@ -29,8 +29,9 @@ class TestCognitiveIdentification(unittest.TestCase):
         # X0 -> X2 <- X1 and X2 -> X5 <- X3 are unshielded colliders, and Meek's
         # rule R1 orients X2 -> X4. Target X2 therefore has parents {X0, X1},
         # children {X4, X5} and spouse {X3}. With weights 0.8 and noise 0.8 the
-        # detector recovers exactly these roles in 93% of 300 independent
-        # seeds at n = 200 (remaining errors are alpha-level false positives).
+        # detector recovers exactly these roles in 96% of 300 independent
+        # seeds at n = 200 (DMBD/benchmarks/run_manuscript_analysis.py);
+        # the remaining errors are alpha-level false positives.
         #
         # An earlier version used two fully crossed layers with near-
         # deterministic noise (0.1-0.2). Its X1 - X2 edge had a smallest

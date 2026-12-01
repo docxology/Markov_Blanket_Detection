@@ -13,10 +13,17 @@ Verified against disk 2026-08-31 (`ls`, repo `README.md`, `git remote -v`).
 
 ## Layout
 
-- `DMBD/` — the Python package (detection and analysis code).
-- `docs/` — documentation.
-- `README.md` — overview, Markov-blanket structure, acknowledgments.
-- `LICENSE.md`, `AGENTS.md` (this file).
+- `DMBD/framework/` — detector (`markov_blanket.py`: PC-stable skeleton,
+  collider rules, Meek rules, past-conditioned lagged tests), partitioning,
+  descriptive labelling, visualization.
+- `DMBD/src/` — `DMBDAnalyzer`, examples, gridworld simulator and analyzer.
+- `DMBD/benchmarks/` — synthetic generators, metrics, frozen legacy
+  heuristic, `run_manuscript_analysis.py` (regenerates every manuscript number).
+- `DMBD/tests/` — 82 unittest cases; `DMBD/output/` — historical archive (do
+  not overwrite; fresh test runs go to git-ignored `DMBD/output/test_run/`).
+- `docs/` — usage, gridworld guide, manuscript (`docs/manuscript/`).
+- `README.md`, `CHANGELOG.md`, `CITATION.cff`, `LICENSE.md`, `TODO.md`,
+  `.github/workflows/tests.yml`, `AGENTS.md` (this file).
 
 ## Gotchas
 
@@ -35,7 +42,15 @@ Verified against disk 2026-08-31 (`ls`, repo `README.md`, `git remote -v`).
 ## Agent quick reference
 
 - **Backlog (canonical):** `TODO.md` — add findings there, one line each.
-- **Run tests:** see the [setup and verification guide](docs/USAGE.md).
+- **Run tests:** `python DMBD/run_tests.py` from any directory (needs the
+  `DMBD/.venv` environment from the [setup guide](docs/USAGE.md); ffmpeg for
+  the MP4 tests). Verified 2026-12-01: 82 tests, 0 failures.
+- **Regenerate manuscript numbers:** `PYTHONPATH=DMBD python
+  DMBD/benchmarks/run_manuscript_analysis.py --compare docs/manuscript/reference_results.json`
+  (~2 min; asserts fixture claims, compares benchmark rates within 0.02).
+- **Semantics to preserve:** blanket membership is identifiable, edge
+  direction only up to Markov equivalence; never "fix" a test by asserting an
+  orientation the CPDAG leaves undirected.
 - **Gridworld demo:** see the [gridworld guide](docs/GRIDWORLD.md).
 - **Manuscript:** see the [canonical source and build guide](docs/manuscript/README.md).
 - **Doc rules:** factual claims must trace to a file on disk; if

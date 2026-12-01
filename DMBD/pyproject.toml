@@ -34,7 +34,7 @@ test = ["pytest>=7"]
 "Homepage" = "https://github.com/docxology/Markov_Blanket_Detection"
 "Bug Tracker" = "https://github.com/docxology/Markov_Blanket_Detection/issues"
 
-# Explicit package list: flat-layout auto-discovery would fail on the two
-# top-level packages (`framework`, `src`) this project installs.
+# Explicit package list: flat-layout auto-discovery would fail on the three
+# top-level packages (`framework`, `src`, `benchmarks`) this project installs.
 [tool.setuptools]
-packages = ["framework", "src"]
+packages = ["framework", "src", "benchmarks"]
