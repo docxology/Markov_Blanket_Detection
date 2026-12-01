@@ -1,22 +1,439 @@
+% Bibliography for the DMBD technical manuscript.
+% Entries were verified on 2026-12-01 against PubMed, OpenAlex (Crossref-derived),
+% arXiv, and JMLR/proceedings/DBLP records; see docs/manuscript/README.md.
+
 @book{pearl1988,
-  author = {Pearl, Judea},
-  title = {Probabilistic Reasoning in Intelligent Systems: Networks of Plausible Inference},
+  author    = {Pearl, Judea},
+  title     = {Probabilistic Reasoning in Intelligent Systems: Networks of Plausible Inference},
   publisher = {Morgan Kaufmann},
-  year = {1988}
+  address   = {San Mateo, CA},
+  year      = {1988},
+  doi       = {10.1016/C2009-0-27609-4},
+  url       = {https://doi.org/10.1016/C2009-0-27609-4}
 }
 
-@misc{beck2025,
-  author = {Beck, Jeff and Ramstead, Maxwell J. D.},
-  title = {Dynamic Markov Blanket Detection for Macroscopic Physics Discovery},
-  year = {2025},
-  howpublished = {arXiv:2502.21217},
-  url = {https://arxiv.org/abs/2502.21217}
+@book{spirtes2000,
+  author    = {Spirtes, Peter and Glymour, Clark and Scheines, Richard},
+  title     = {Causation, Prediction, and Search},
+  edition   = {Second},
+  series    = {Adaptive Computation and Machine Learning},
+  publisher = {MIT Press},
+  address   = {Cambridge, MA},
+  year      = {2000},
+  isbn      = {978-0-262-19440-2},
+  doi       = {10.7551/mitpress/1754.001.0001},
+  url       = {https://doi.org/10.7551/mitpress/1754.001.0001}
 }
+
+% Pages 255--270 follow DBLP and the ACM DL record (Elsevier-published UAI '90
+% volume). The AUAI-distributed version (arXiv:1304.1108, posted under the title
+% "On the Equivalence of Causal Models") is paginated 220--227.
+@inproceedings{verma1990,
+  author    = {Verma, Thomas and Pearl, Judea},
+  title     = {Equivalence and Synthesis of Causal Models},
+  booktitle = {Proceedings of the Sixth Annual Conference on Uncertainty in Artificial Intelligence ({UAI} '90)},
+  pages     = {255--270},
+  publisher = {Elsevier},
+  year      = {1990},
+  url       = {https://dl.acm.org/doi/10.5555/647233.719736}
+}
+
+@inproceedings{meek1995,
+  author        = {Meek, Christopher},
+  title         = {Causal Inference and Causal Explanation with Background Knowledge},
+  booktitle     = {Proceedings of the Eleventh Conference on Uncertainty in Artificial Intelligence ({UAI} '95)},
+  pages         = {403--410},
+  publisher     = {Morgan Kaufmann},
+  year          = {1995},
+  eprint        = {1302.4972},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/1302.4972}
+}
+
+@article{andersson1997,
+  author  = {Andersson, Steen A. and Madigan, David and Perlman, Michael D.},
+  title   = {A Characterization of {Markov} Equivalence Classes for Acyclic Digraphs},
+  journal = {The Annals of Statistics},
+  volume  = {25},
+  number  = {2},
+  pages   = {505--541},
+  year    = {1997},
+  doi     = {10.1214/aos/1031833662},
+  url     = {https://doi.org/10.1214/aos/1031833662}
+}
+
+@article{colombo2014,
+  author  = {Colombo, Diego and Maathuis, Marloes H.},
+  title   = {Order-Independent Constraint-Based Causal Structure Learning},
+  journal = {Journal of Machine Learning Research},
+  volume  = {15},
+  number  = {116},
+  pages   = {3921--3962},
+  year    = {2014},
+  url     = {https://jmlr.org/papers/v15/colombo14a.html}
+}
+
+@article{kalisch2007,
+  author  = {Kalisch, Markus and B{\"u}hlmann, Peter},
+  title   = {Estimating High-Dimensional Directed Acyclic Graphs with the {PC}-Algorithm},
+  journal = {Journal of Machine Learning Research},
+  volume  = {8},
+  number  = {22},
+  pages   = {613--636},
+  year    = {2007},
+  url     = {https://jmlr.org/papers/v8/kalisch07a.html}
+}
+
+@article{kalisch2012,
+  author  = {Kalisch, Markus and M{\"a}chler, Martin and Colombo, Diego and Maathuis, Marloes H. and B{\"u}hlmann, Peter},
+  title   = {Causal Inference Using Graphical Models with the {R} Package {pcalg}},
+  journal = {Journal of Statistical Software},
+  volume  = {47},
+  number  = {11},
+  pages   = {1--26},
+  year    = {2012},
+  doi     = {10.18637/jss.v047.i11},
+  url     = {https://doi.org/10.18637/jss.v047.i11}
+}
+
+@article{fisher1921,
+  author  = {Fisher, Ronald A.},
+  title   = {On the ``Probable Error'' of a Coefficient of Correlation Deduced from a Small Sample},
+  journal = {Metron},
+  volume  = {1},
+  number  = {4},
+  pages   = {3--32},
+  year    = {1921},
+  url     = {https://hdl.handle.net/2440/15169}
+}
+
+% ---------------------------------------------------------------------------
+% Markov blanket discovery
+% ---------------------------------------------------------------------------
+
+@inproceedings{margaritis1999,
+  author    = {Margaritis, Dimitris and Thrun, Sebastian},
+  title     = {{Bayesian} Network Induction via Local Neighborhoods},
+  booktitle = {Advances in Neural Information Processing Systems 12 ({NIPS} 1999)},
+  editor    = {Solla, Sara A. and Leen, Todd K. and M{\"u}ller, Klaus-Robert},
+  pages     = {505--511},
+  publisher = {MIT Press},
+  year      = {1999},
+  url       = {https://proceedings.neurips.cc/paper_files/paper/1999/hash/5d79099fcdf499f12b79770834c0164a-Abstract.html}
+}
+
+@inproceedings{tsamardinos2003,
+  author    = {Tsamardinos, Ioannis and Aliferis, Constantin F. and Statnikov, Alexander R.},
+  title     = {Algorithms for Large Scale {Markov} Blanket Discovery},
+  booktitle = {Proceedings of the Sixteenth International Florida Artificial Intelligence Research Society Conference ({FLAIRS} 2003)},
+  pages     = {376--381},
+  publisher = {AAAI Press},
+  year      = {2003}
+}
+
+@article{aliferis2010,
+  author  = {Aliferis, Constantin F. and Statnikov, Alexander and Tsamardinos, Ioannis and Mani, Subramani and Koutsoukos, Xenofon D.},
+  title   = {Local Causal and {Markov} Blanket Induction for Causal Discovery and Feature Selection for Classification Part {I}: Algorithms and Empirical Evaluation},
+  journal = {Journal of Machine Learning Research},
+  volume  = {11},
+  number  = {7},
+  pages   = {171--234},
+  year    = {2010},
+  url     = {https://jmlr.org/papers/v11/aliferis10a.html}
+}
+
+@article{pellet2008,
+  author  = {Pellet, Jean-Philippe and Elisseeff, Andr{\'e}},
+  title   = {Using {Markov} Blankets for Causal Structure Learning},
+  journal = {Journal of Machine Learning Research},
+  volume  = {9},
+  number  = {43},
+  pages   = {1295--1342},
+  year    = {2008},
+  url     = {https://jmlr.org/papers/v9/pellet08a.html}
+}
+
+@article{uhler2013,
+  author  = {Uhler, Caroline and Raskutti, Garvesh and B{\"u}hlmann, Peter and Yu, Bin},
+  title   = {Geometry of the Faithfulness Assumption in Causal Inference},
+  journal = {The Annals of Statistics},
+  volume  = {41},
+  number  = {2},
+  pages   = {436--463},
+  year    = {2013},
+  doi     = {10.1214/12-AOS1080},
+  url     = {https://doi.org/10.1214/12-AOS1080}
+}
+
+% ---------------------------------------------------------------------------
+% Time series causality
+% ---------------------------------------------------------------------------
+
+@article{granger1969,
+  author  = {Granger, C. W. J.},
+  title   = {Investigating Causal Relations by Econometric Models and Cross-spectral Methods},
+  journal = {Econometrica},
+  volume  = {37},
+  number  = {3},
+  pages   = {424--438},
+  year    = {1969},
+  doi     = {10.2307/1912791},
+  url     = {https://doi.org/10.2307/1912791}
+}
+
+@article{runge2019,
+  author  = {Runge, Jakob and Nowack, Peer and Kretschmer, Marlene and Flaxman, Seth and Sejdinovic, Dino},
+  title   = {Detecting and quantifying causal associations in large nonlinear time series datasets},
+  journal = {Science Advances},
+  volume  = {5},
+  number  = {11},
+  pages   = {eaau4996},
+  year    = {2019},
+  doi     = {10.1126/sciadv.aau4996},
+  url     = {https://doi.org/10.1126/sciadv.aau4996}
+}
+
+@book{lutkepohl2005,
+  author    = {L{\"u}tkepohl, Helmut},
+  title     = {New Introduction to Multiple Time Series Analysis},
+  publisher = {Springer},
+  address   = {Berlin, Heidelberg},
+  year      = {2005},
+  doi       = {10.1007/978-3-540-27752-1},
+  url       = {https://doi.org/10.1007/978-3-540-27752-1}
+}
+
+@book{peters2017,
+  author    = {Peters, Jonas and Janzing, Dominik and Sch{\"o}lkopf, Bernhard},
+  title     = {Elements of Causal Inference: Foundations and Learning Algorithms},
+  series    = {Adaptive Computation and Machine Learning},
+  publisher = {MIT Press},
+  address   = {Cambridge, MA},
+  year      = {2017},
+  isbn      = {978-0-262-03731-0},
+  url       = {https://library.oapen.org/handle/20.500.12657/26040}
+}
+
+% ---------------------------------------------------------------------------
+% Free energy principle and Markov blankets
+% ---------------------------------------------------------------------------
+
+@article{friston2013,
+  author  = {Friston, Karl},
+  title   = {Life as we know it},
+  journal = {Journal of the Royal Society Interface},
+  volume  = {10},
+  number  = {86},
+  pages   = {20130475},
+  year    = {2013},
+  doi     = {10.1098/rsif.2013.0475},
+  url     = {https://doi.org/10.1098/rsif.2013.0475}
+}
+
+@article{kirchhoff2018,
+  author  = {Kirchhoff, Michael and Parr, Thomas and Palacios, Ensor and Friston, Karl and Kiverstein, Julian},
+  title   = {The {Markov} blankets of life: autonomy, active inference and the free energy principle},
+  journal = {Journal of the Royal Society Interface},
+  volume  = {15},
+  number  = {138},
+  pages   = {20170792},
+  year    = {2018},
+  doi     = {10.1098/rsif.2017.0792},
+  url     = {https://doi.org/10.1098/rsif.2017.0792}
+}
+
+@article{friston2021parcels,
+  author  = {Friston, Karl J. and Fagerholm, Erik D. and Zarghami, Tahereh S. and Parr, Thomas and Hip{\'o}lito, In{\^e}s and Magrou, Lo{\"\i}c and Razi, Adeel},
+  title   = {Parcels and particles: {Markov} blankets in the brain},
+  journal = {Network Neuroscience},
+  volume  = {5},
+  number  = {1},
+  pages   = {211--251},
+  year    = {2021},
+  doi     = {10.1162/netn_a_00175},
+  url     = {https://doi.org/10.1162/netn_a_00175}
+}
+
+@article{bruineberg2022,
+  author  = {Bruineberg, Jelle and Do{\l}{\k{e}}ga, Krzysztof and Dewhurst, Joe and Baltieri, Manuel},
+  title   = {The Emperor's New {Markov} Blankets},
+  journal = {Behavioral and Brain Sciences},
+  volume  = {45},
+  pages   = {e183},
+  year    = {2022},
+  doi     = {10.1017/S0140525X21002351},
+  url     = {https://doi.org/10.1017/S0140525X21002351}
+}
+
+@article{biehl2021,
+  author  = {Biehl, Martin and Pollock, Felix A. and Kanai, Ryota},
+  title   = {A Technical Critique of Some Parts of the Free Energy Principle},
+  journal = {Entropy},
+  volume  = {23},
+  number  = {3},
+  pages   = {293},
+  year    = {2021},
+  doi     = {10.3390/e23030293},
+  url     = {https://doi.org/10.3390/e23030293}
+}
+
+@article{aguilera2022,
+  author  = {Aguilera, Miguel and Millidge, Beren and Tschantz, Alexander and Buckley, Christopher L.},
+  title   = {How particular is the physics of the free energy principle?},
+  journal = {Physics of Life Reviews},
+  volume  = {40},
+  pages   = {24--50},
+  year    = {2022},
+  doi     = {10.1016/j.plrev.2021.11.001},
+  url     = {https://doi.org/10.1016/j.plrev.2021.11.001}
+}
+
+@article{raja2021,
+  author  = {Raja, Vicente and Valluri, Dinesh and Baggs, Edward and Chemero, Anthony and Anderson, Michael L.},
+  title   = {The {Markov} blanket trick: On the scope of the free energy principle and active inference},
+  journal = {Physics of Life Reviews},
+  volume  = {39},
+  pages   = {49--72},
+  year    = {2021},
+  doi     = {10.1016/j.plrev.2021.09.001},
+  url     = {https://doi.org/10.1016/j.plrev.2021.09.001}
+}
+
+@article{dacosta2021,
+  author  = {Da Costa, Lancelot and Friston, Karl and Heins, Conor and Pavliotis, Grigorios A.},
+  title   = {{Bayesian} mechanics for stationary processes},
+  journal = {Proceedings of the Royal Society A: Mathematical, Physical and Engineering Sciences},
+  volume  = {477},
+  number  = {2256},
+  pages   = {20210518},
+  year    = {2021},
+  doi     = {10.1098/rspa.2021.0518},
+  url     = {https://doi.org/10.1098/rspa.2021.0518}
+}
+
+@article{friston2023,
+  author  = {Friston, Karl and Da Costa, Lancelot and Sajid, Noor and Heins, Conor and Ueltzh{\"o}ffer, Kai and Pavliotis, Grigorios A. and Parr, Thomas},
+  title   = {The free energy principle made simpler but not too simple},
+  journal = {Physics Reports},
+  volume  = {1024},
+  pages   = {1--29},
+  year    = {2023},
+  doi     = {10.1016/j.physrep.2023.07.001},
+  url     = {https://doi.org/10.1016/j.physrep.2023.07.001}
+}
+
+@book{parr2022,
+  author    = {Parr, Thomas and Pezzulo, Giovanni and Friston, Karl J.},
+  title     = {Active Inference: The Free Energy Principle in Mind, Brain, and Behavior},
+  publisher = {MIT Press},
+  address   = {Cambridge, MA},
+  year      = {2022},
+  doi       = {10.7551/mitpress/12441.001.0001},
+  url       = {https://doi.org/10.7551/mitpress/12441.001.0001}
+}
+
+% arXiv record checked 2026-12-01: single version (v1, 28 Feb 2025), no journal
+% reference or related DOI; no journal version found.
+@misc{beck2025,
+  author        = {Beck, Jeff and Ramstead, Maxwell J. D.},
+  title         = {Dynamic {Markov} Blanket Detection for Macroscopic Physics Discovery},
+  year          = {2025},
+  eprint        = {2502.21217},
+  archivePrefix = {arXiv},
+  primaryClass  = {q-bio.NC},
+  doi           = {10.48550/arXiv.2502.21217},
+  url           = {https://arxiv.org/abs/2502.21217}
+}
+
+% ---------------------------------------------------------------------------
+% Statistics and software
+% ---------------------------------------------------------------------------
+
+@article{benjamini1995,
+  author  = {Benjamini, Yoav and Hochberg, Yosef},
+  title   = {Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing},
+  journal = {Journal of the Royal Statistical Society: Series B (Methodological)},
+  volume  = {57},
+  number  = {1},
+  pages   = {289--300},
+  year    = {1995},
+  doi     = {10.1111/j.2517-6161.1995.tb02031.x},
+  url     = {https://doi.org/10.1111/j.2517-6161.1995.tb02031.x}
+}
+
+@article{zheng2024causallearn,
+  author  = {Zheng, Yujia and Huang, Biwei and Chen, Wei and Ramsey, Joseph and Gong, Mingming and Cai, Ruichu and Shimizu, Shohei and Spirtes, Peter and Zhang, Kun},
+  title   = {Causal-learn: Causal Discovery in {Python}},
+  journal = {Journal of Machine Learning Research},
+  volume  = {25},
+  number  = {60},
+  pages   = {1--8},
+  year    = {2024},
+  url     = {https://jmlr.org/papers/v25/23-0970.html}
+}
+
+@article{glymour2019,
+  author  = {Glymour, Clark and Zhang, Kun and Spirtes, Peter},
+  title   = {Review of Causal Discovery Methods Based on Graphical Models},
+  journal = {Frontiers in Genetics},
+  volume  = {10},
+  pages   = {524},
+  year    = {2019},
+  doi     = {10.3389/fgene.2019.00524},
+  url     = {https://doi.org/10.3389/fgene.2019.00524}
+}
+
+% ---------------------------------------------------------------------------
+% Additional entries (verified 2026-12-01)
+% ---------------------------------------------------------------------------
+
+% arXiv record: v1 3 Oct 2016, v2 5 Oct 2016; comments "technical report";
+% no journal reference.
+@misc{ramsey2016maxp,
+  author        = {Ramsey, Joseph},
+  title         = {Improving Accuracy and Scalability of the {PC} Algorithm by Maximizing {P}-value},
+  year          = {2016},
+  eprint        = {1610.00378},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.AI},
+  doi           = {10.48550/arXiv.1610.00378},
+  url           = {https://arxiv.org/abs/1610.00378}
+}
+
+% Venue and pages from the AUAI-deposited arXiv record (UAI-P-2006-PG-401-408).
+% That record lists the third author as "Peter L. Spirtes"; "Peter" is kept here
+% for consistency with spirtes2000. The proceedings paper has no DOI.
+@inproceedings{ramsey2006cpc,
+  author        = {Ramsey, Joseph and Zhang, Jiji and Spirtes, Peter},
+  title         = {Adjacency-Faithfulness and Conservative Causal Inference},
+  booktitle     = {Proceedings of the Twenty-Second Conference on Uncertainty in Artificial Intelligence ({UAI} 2006)},
+  pages         = {401--408},
+  year          = {2006},
+  eprint        = {1206.6843},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/1206.6843}
+}
+
+% The repository URL is the one given in Beck & Ramstead (arXiv:2502.21217v1),
+% which says the DMBD code is at this address; authorship is attributed via that
+% statement. Year omitted: the first public commit date could not be checked.
+@misc{pydmbd,
+  author       = {Beck, Jeff},
+  title        = {{pyDMBD}},
+  howpublished = {\url{https://github.com/bayesianempirimancer/pyDMBD}},
+  url          = {https://github.com/bayesianempirimancer/pyDMBD},
+  note         = {GitHub repository; code for dynamic {Markov} blanket detection accompanying Beck and Ramstead (2025), arXiv:2502.21217; accessed 2026-12-01}
+}
+
+% ---------------------------------------------------------------------------
+% This software
+% ---------------------------------------------------------------------------
 
 @misc{dmbdSoftware,
-  author = {Friedman, Daniel Ari},
-  title = {Dynamic {Markov} Blanket Detection},
-  year = {2026},
+  author       = {Friedman, Daniel Ari},
+  title        = {{DMBD}: Dynamic {Markov} Blanket Detection},
+  year         = {2026},
+  version      = {0.2.0},
   howpublished = {Source repository},
-  url = {https://github.com/docxology/Markov_Blanket_Detection/tree/f839205b9749000d86e197e35045e540501220c3}
+  url          = {https://github.com/docxology/Markov_Blanket_Detection}
 }
