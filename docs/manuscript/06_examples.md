@@ -52,7 +52,7 @@ show that natural systems possess one [@aguilera2022; @bruineberg2022].
 
 With $X = Z^2 + e$ and $Y = Z^2 + e'$ ($n = 1000$), the partial correlation
 of $X$ and $Y$ given $Z$ is 0.857 ($z = 40.4$, so $p$ underflows to zero),
-and the detector places $Y$ in $X$'s blanket. The calibration study (Section 5) shows this happens at every
-sample size. Partial correlation answers a linear question, and when the
+and the detector places $Y$ in $X$'s blanket. The calibration study (Section 5)
+shows the test rejects conditional independence at every sample size it tested. Partial correlation answers a linear question, and when the
 dependence is nonlinear the detector's blankets can contain spurious
 members, no matter how much data is available.
