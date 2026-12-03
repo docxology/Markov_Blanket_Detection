@@ -13,8 +13,8 @@
 - [Technical manuscript](manuscript/README.md) contains the canonical source:
   identifiability theory, fixture and benchmark results, and the
   one-command reproduction.
-- [Earlier manuscript scope audit](archive/manuscript_scope_audit.md)
-  records the prior documentation state.
+- [Documentation archive](archive/README.md) explains the earlier scope audit
+  and links to current manuscript evidence.
 
 The implementation lives in [DMBD](../DMBD/). The
 [framework modules](../DMBD/framework/) contain the detector, partitioner,
