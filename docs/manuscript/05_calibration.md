@@ -29,8 +29,8 @@ correlation can remove a dependence carried by $Z^2$.
 **Power.** At $|S| = 2$, empirical power agrees with the Fisher-$z$
 approximation of Section 3 to within 0.019 across all 24 combinations of
 $\rho$ and $n$ (Figure 4, centre). The approximation therefore gives usable
-sample-size guidance: about 88% power at $\rho = 0.2$ with $n = 250$, and at
-$\rho = 0.1$ with $n = 1000$.
+sample-size guidance. It gives 88.7% power at $\rho = 0.2$ with $n = 250$
+and 88.6% at $\rho = 0.1$ with $n = 1000$.
 
 ![Figure 4. Calibration. Left: null rejection rate of the revised and legacy tests against conditioning-set size. Centre: simulated power (markers) against the Fisher-$z$ approximation (lines). Right: rate of falsely reported lag parents for independent AR(1) series against their autocorrelation. Bars are 95% Monte Carlo intervals.](../../output/figures/calibration.png)
 
@@ -86,13 +86,13 @@ collider decisions rely on.
 
 | Noise | Link | Blanket $F_1$ | Exact blankets | Correct direction (identifiable) | Direction on unidentifiable |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Gaussian | linear | 0.909 | 0.680 | 0.850 | 0.234 |
-| Student $t_3$ | linear | 0.909 | 0.718 | 0.854 | 0.107 |
+| Gaussian | linear | 0.909 | 0.68 | 0.850 | 0.234 |
+| Student $t_3$ | linear | 0.909 | 0.7175 | 0.854 | 0.107 |
 | Uniform | linear | 0.903 | 0.625 | 0.840 | 0.321 |
-| Laplace | linear | 0.937 | 0.802 | 0.892 | 0.109 |
-| Gaussian | $\tanh$ | 0.904 | 0.648 | 0.867 | 0.504 |
+| Laplace | linear | 0.937 | 0.8025 | 0.892 | 0.109 |
+| Gaussian | $\tanh$ | 0.904 | 0.6475 | 0.867 | 0.504 |
 
-: Table 4. Robustness of the detector at $n = 1000$ (40 random 10-variable DAGs per row).
+: Table 4. Robustness of the detector at $n = 1000$ (40 random 10-variable DAGs per row). The exact-blanket column gives the observed fractions from `output/data/noise_robustness.csv`.
 
 ## Parameter recovery
 
@@ -100,7 +100,7 @@ collider decisions rely on.
 when its parent set is identified, and that holds for 56–59% of nodes at
 every sample size (Figure 6, right). The rest have at least one unoriented
 edge. Among identified nodes, the detected parent set is exactly right for
-69–72% at $n \le 1000$ and 82% at $n = 2000$.
+68.6% to 71.6% at $n \le 1000$ and 81.5% at $n = 2000$ (`output/data/static_recovery.csv`).
 
 When the parent set is right, the estimates match the oracle that regresses
 on the true parents:
