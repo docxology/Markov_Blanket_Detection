@@ -23,7 +23,9 @@ directory form the canonical source:
 Every quantity in the text comes from
 [`DMBD/benchmarks/run_manuscript_analysis.py`](../../DMBD/benchmarks/run_manuscript_analysis.py).
 [`reference_results.json`](reference_results.json) holds the benchmark
-summaries that a fresh run is checked against. The bibliography was verified
+summaries that a fresh run is checked against. The [claim ledger](claim_ledger.yaml)
+identifies the source rows and calculations for derived quantities that do
+not appear as scalar benchmark results. The bibliography was verified
 on 2026-12-01 against PubMed, OpenAlex (Crossref-derived), arXiv, and the
 JMLR, proceedings, and DBLP records. Earlier material is still available: the
 [scope audit](../archive/manuscript_scope_audit.md), the
@@ -92,5 +94,5 @@ bash docs/manuscript/render_preview.sh
 The script writes `output/manuscript/manuscript.html`, a self-contained file
 with embedded figures, MathML and resolved citations. It also writes
 `manuscript.pdf`, printed by headless Chrome or Chromium, when a browser is
-available. It needs Pandoc 2.19 or later, and
+available. It needs Pandoc `2.19` or later for `--embed-resources`.
 [preview.css](preview.css) styles both outputs.

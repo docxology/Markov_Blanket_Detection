@@ -1,0 +1,75 @@
+# Derived manuscript quantities that do not appear as scalar benchmark metrics.
+# The reference JSON, run outputs, and authored calculation paths are kept intact.
+claims:
+  - claim_id: original-cognitive-fixture-half-power
+    value: 20000
+    path: docs/manuscript/04_results.md
+    section: Cognitive fixture
+    statement: Approximate sample size for half power at the original weakest edge.
+    artifact_path: output/data/manuscript_results.json
+    source: output/data/manuscript_results.json cognitive_fixture and DMBD/benchmarks/calibration.py theoretical_power
+    evidence:
+      operation: smallest_sample_size_for_power
+      correlation_path: [cognitive_fixture, original_min_edge_partial_corr, X1-X2]
+      alpha: 0.05
+      target_power: 0.5
+      conditioning_sizes: [0, 1, 2, 3, 4]
+      round_to: 1000
+  - claim_id: original-cognitive-fixture-eighty-percent-power
+    value: 40000
+    path: docs/manuscript/04_results.md
+    section: Cognitive fixture
+    statement: Approximate sample size for eighty percent power at the original weakest edge.
+    artifact_path: output/data/manuscript_results.json
+    source: output/data/manuscript_results.json cognitive_fixture and DMBD/benchmarks/calibration.py theoretical_power
+    evidence:
+      operation: smallest_sample_size_for_power
+      correlation_path: [cognitive_fixture, original_min_edge_partial_corr, X1-X2]
+      alpha: 0.05
+      target_power: 0.8
+      conditioning_sizes: [0, 1, 2, 3, 4]
+      round_to: 1000
+  - claim_id: ci-size-design-count
+    value: 24
+    path: docs/manuscript/05_calibration.md
+    section: The conditional-independence test
+    statement: Count distinct sample and conditioning-set sizes across both tests.
+    artifact_path: docs/manuscript/reference_results.json
+    source: docs/manuscript/reference_results.json ci_size
+    evidence:
+      operation: distinct_designs
+      table: ci_size
+      fields: [n, cond_size]
+  - claim_id: ci-power-design-count
+    value: 24
+    path: docs/manuscript/05_calibration.md
+    section: The conditional-independence test
+    statement: Count the distinct sample-size and population-correlation designs.
+    artifact_path: docs/manuscript/reference_results.json
+    source: docs/manuscript/reference_results.json ci_power
+    evidence:
+      operation: distinct_designs
+      table: ci_power
+      fields: [n, rho]
+  - claim_id: nonlinear-fixture-partial-correlation
+    value: 0.857
+    path: docs/manuscript/06_examples.md
+    section: A nonlinear failure
+    statement: Partial correlation of X and Y conditional on Z in the seeded nonlinear fixture.
+    artifact_path: DMBD/benchmarks/worked_examples.py
+    source: DMBD/benchmarks/worked_examples.py nonlinear_failure and DMBD/framework/markov_blanket.py partial_correlation
+    evidence:
+      operation: nonlinear_fixture
+      statistic: partial_correlation
+      decimals: 3
+  - claim_id: nonlinear-fixture-fisher-z
+    value: 40.4
+    path: docs/manuscript/06_examples.md
+    section: A nonlinear failure
+    statement: Fisher-z statistic for the same seeded X and Y conditional on Z test.
+    artifact_path: DMBD/framework/markov_blanket.py
+    source: DMBD/benchmarks/worked_examples.py nonlinear_failure and DMBD/framework/markov_blanket.py fisher_z_pvalue
+    evidence:
+      operation: nonlinear_fixture
+      statistic: fisher_z
+      decimals: 1

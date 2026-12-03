@@ -7,8 +7,9 @@
 
 **Conditional-independence test.** For variables $i, j$ and conditioning set
 $S$, the partial correlation $r_{ij\cdot S}$ is read from the inverse of the
-correlation sub-matrix over $\{i, j\} \cup S$:
-$r = -\Omega_{12}/\sqrt{\Omega_{11}\Omega_{22}}$. The test statistic is
+correlation sub-matrix over $\{i, j\} \cup S$. Index its inverse $\Omega$
+by the original variable labels, so $r_{ij\cdot S} = -\Omega_{ij}/\sqrt{\Omega_{ii}\Omega_{jj}}$.
+The test statistic is
 $z = \operatorname{artanh}(r)\sqrt{n - |S| - 3}$, which is approximately
 standard normal under $H_0: \rho_{ij\cdot S} = 0$ [@fisher1921]. Independence
 is accepted when the two-sided $p > \alpha$ ($\alpha = 0.05$ throughout). A
@@ -180,9 +181,10 @@ Each cell of each study uses its own seeded generator.
 3. **Power.** At $|S| = 2$, we draw $(X_0, X_1)$ bivariate normal with
    correlation $\rho \in \{0, 0.05, 0.1, 0.2, 0.3, 0.5\}$ and independent of
    $S$, so the partial correlation is $\rho$. We compare empirical power at
-   $\alpha = 0.05$ with the Fisher-$z$ approximation
-   $\Phi(\operatorname{artanh}(\rho)\sqrt{n-|S|-3} - z_{0.975})
-   + \Phi(-\operatorname{artanh}(\rho)\sqrt{n-|S|-3} - z_{0.975})$.
+   $\alpha = 0.05$ with the Fisher-$z$ approximation. Let
+   $\mu = \operatorname{artanh}(\rho)\sqrt{n - |S| - 3}$ and let $c_\alpha$ be
+   the standard-normal quantile at $1 - \alpha/2$. The approximate power is
+   $\Phi(\mu - c_\alpha) + \Phi(-\mu - c_\alpha)$.
 4. **Lagged tests under autocorrelation.** We simulate three independent
    AR(1) series with coefficient $\phi \in \{0, 0.3, 0.6, 0.9\}$, of length
    $T \in \{100, 500\}$, with 200 replicates each. Any reported cross-lag

@@ -41,10 +41,11 @@ The earlier cognitive fixture used two fully crossed layers with
 near-deterministic noise (0.1–0.2). In its implied population, the smallest
 absolute partial correlation of each true edge over all conditioning sets is
 0.014 for $X_1 - X_2$, 0.036 for $X_0 - X_3$, 0.059 for $X_2 - X_5$, and
-0.095 for $X_3 - X_4$. A two-sided Fisher-$z$ test at $\alpha = 0.05$ needs
-about 20,000 observations to detect a partial correlation of 0.014 half of
-the time, and about 40,000 for 80% power. The fixture's assertions could
-therefore not be met at $n = 200$ by any conditional-independence method. The replacement fixture's weakest edge has
+0.095 for $X_3 - X_4$. The two-sided Fisher-$z$ approximation at
+$\alpha = 0.05$ puts half power for the weakest edge at about 20,000
+observations, and 80% power at about 40,000. At $n = 200$, the test has
+little power to detect that edge, making the original fixture's assertions
+unreliable. The replacement fixture's weakest edge has
 a minimum partial correlation of 0.306. At its seed, the detector returns
 exactly the designed roles for $X_2$: sensory $\{X_0, X_1\}$, action
 $\{X_4, X_5\}$, and internal state $\{X_3\}$. Elsewhere in the graph it adds
@@ -59,7 +60,7 @@ Figure 2 and Table 2 summarize 200 random DAGs (40 per sample size).
   data (0.832 at $n = 100$, 0.831 at $n = 2000$). Its precision falls from
   0.824 to 0.727 as weak indirect dependencies become significant. The
   PC-stable variants improve steadily, reaching $F_1$ 0.93 and exact blankets
-  for about 78% of targets at $n = 2000$. At $n = 100$, the legacy heuristic has
+  for 77.5% to 78.5% of targets at $n = 2000$. At $n = 100$, the legacy heuristic has
   the highest $F_1$ (0.832 versus 0.811 for max-p, within overlapping
   intervals) because its recall is higher. The revised detector trades
   recall for precision (0.930 versus 0.824).
@@ -74,30 +75,30 @@ Figure 2 and Table 2 summarize 200 random DAGs (40 per sample size).
   indistinguishable at most sample sizes. Majority has the lowest (or tied lowest)
   overclaim and reversal rates for $n \ge 250$, and max-p has the best
   identifiable-edge accuracy at $n = 100$ and $n = 2000$.
-- **Persistent error.** Under the order-independent rules, 13–24% of
-  unidentifiable edges still receive a direction (33–43% under the first
-  separating set), and this rate does not shrink with $n$. Exact CPDAG
+- **Persistent error.** Under the order-independent rules, 13.4% to 24.4% of
+  unidentifiable edges still receive a direction (33% to 43.4% under the
+  first separating set), and this rate does not shrink with $n$. Exact CPDAG
   recovery stays at or below 45%.
 
 | $n$ | Method | Blanket $F_1$ | Exact blankets | Correct direction (identifiable) | Direction on unidentifiable | Reversed | Exact CPDAG |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | Legacy | 0.832 | 0.507 | 0.500 | 1.000 | 0.500 | — |
-| 100 | First sepset | 0.755 | 0.442 | 0.652 | 0.330 | 0.338 | 0.150 |
-| 100 | Max-p | 0.811 | 0.558 | 0.729 | 0.230 | 0.198 | 0.200 |
-| 100 | Majority | 0.808 | 0.560 | 0.705 | 0.230 | 0.209 | 0.200 |
-| 100 | Conservative | 0.806 | 0.552 | 0.609 | 0.210 | 0.197 | 0.150 |
-| 500 | Legacy | 0.844 | 0.502 | 0.500 | 1.000 | 0.500 | — |
+| 100 | Legacy | 0.832 | 0.5075 | 0.500 | 1.000 | 0.500 | — |
+| 100 | First sepset | 0.755 | 0.4425 | 0.652 | 0.330 | 0.338 | 0.150 |
+| 100 | Max-p | 0.811 | 0.5575 | 0.729 | 0.230 | 0.198 | 0.200 |
+| 100 | Majority | 0.808 | 0.56 | 0.705 | 0.230 | 0.209 | 0.200 |
+| 100 | Conservative | 0.806 | 0.5525 | 0.609 | 0.210 | 0.197 | 0.150 |
+| 500 | Legacy | 0.844 | 0.5025 | 0.500 | 1.000 | 0.500 | — |
 | 500 | First sepset | 0.854 | 0.575 | 0.757 | 0.402 | 0.254 | 0.225 |
 | 500 | Max-p | 0.904 | 0.685 | 0.834 | 0.244 | 0.157 | 0.300 |
-| 500 | Majority | 0.917 | 0.720 | 0.877 | 0.134 | 0.093 | 0.325 |
-| 500 | Conservative | 0.916 | 0.712 | 0.855 | 0.173 | 0.112 | 0.300 |
-| 2000 | Legacy | 0.831 | 0.562 | 0.500 | 1.000 | 0.500 | — |
-| 2000 | First sepset | 0.902 | 0.710 | 0.785 | 0.387 | 0.176 | 0.350 |
+| 500 | Majority | 0.917 | 0.72 | 0.877 | 0.134 | 0.093 | 0.325 |
+| 500 | Conservative | 0.916 | 0.7125 | 0.855 | 0.173 | 0.112 | 0.300 |
+| 2000 | Legacy | 0.831 | 0.5625 | 0.500 | 1.000 | 0.500 | — |
+| 2000 | First sepset | 0.902 | 0.71 | 0.785 | 0.387 | 0.176 | 0.350 |
 | 2000 | Max-p | 0.932 | 0.775 | 0.879 | 0.234 | 0.084 | 0.400 |
 | 2000 | Majority | 0.936 | 0.785 | 0.861 | 0.161 | 0.055 | 0.450 |
 | 2000 | Conservative | 0.933 | 0.775 | 0.857 | 0.226 | 0.083 | 0.425 |
 
-: Table 2. Static benchmark (10 variables, expected degree 2, 40 DAGs per row). Rates are micro-averaged; the full table, including $n = 250$ and $n = 1000$ and 95% intervals, is written to `output/data/static_benchmark.csv`.
+: Table 2. Static benchmark (10 variables, expected degree 2, 40 DAGs per row). Rates are micro-averaged. The exact-blanket column gives the observed fractions. The full table, including $n = 250$ and $n = 1000$ and 95% intervals, is written to `output/data/static_benchmark.csv`.
 
 ![Figure 2. Static benchmark. Means with 95% intervals over 40 random DAGs per sample size. Left: blanket membership $F_1$. Centre: share of identifiable edges given the correct direction. Right: share of unidentifiable edges given a direction anyway.](../../output/figures/static_benchmark.png)
 
