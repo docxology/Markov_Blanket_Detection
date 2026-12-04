@@ -57,13 +57,16 @@ def run_tests(output_dir: Path, logger: logging.Logger, pattern: str = 'test_*.p
     elapsed = time.time() - start_time
     logger.info(f"Tests completed in {elapsed:.2f} seconds")
     logger.info(f"Ran {result.testsRun} tests")
-    logger.info(f"Results: {result.wasSuccessful()}")
+    logger.info(f"Results: {bool(result.testsRun) and result.wasSuccessful()}")
     logger.info(f"  - Failures: {len(result.failures)}")
     logger.info(f"  - Errors: {len(result.errors)}")
     logger.info(f"  - Skipped: {len(result.skipped)}")
     for label, items in (('FAILURE', result.failures), ('ERROR', result.errors)):
         for test, trace in items:
             logger.error(f"{label}: {test}\n{trace}")
+
+    if result.testsRun == 0:
+        logger.error("No tests matched %r", pattern)
 
     summary = [
         '=' * 80,
@@ -78,7 +81,7 @@ def run_tests(output_dir: Path, logger: logging.Logger, pattern: str = 'test_*.p
         f"Errors: {len(result.errors)}",
         f"Failures: {len(result.failures)}",
         f"Skipped: {len(result.skipped)}",
-        f"Success: {result.wasSuccessful()}",
+        f"Success: {bool(result.testsRun) and result.wasSuccessful()}",
     ]
     (output_dir / 'test_summary.txt').write_text('\n'.join(summary) + '\n')
     return result
@@ -90,7 +93,7 @@ def main(argv=None) -> int:
     parser.add_argument('--output-dir', type=Path, default=DEFAULT_OUTPUT_DIR,
                         help=f'Directory for test outputs (default: {DEFAULT_OUTPUT_DIR})')
     parser.add_argument('--pattern', default='test_*.py',
-                        help='Test-module glob passed to unittest discovery')
+                        help='Test-module glob passed to unittest discovery (must match at least one test)')
     args = parser.parse_args(argv)
 
     output_dir = args.output_dir.resolve()
@@ -101,7 +104,7 @@ def main(argv=None) -> int:
 
     result = run_tests(output_dir, logger, args.pattern)
     logger.info("DMBD Test Suite completed")
-    return 0 if result.wasSuccessful() else 1
+    return 0 if result.testsRun and result.wasSuccessful() else 1
 
 
 if __name__ == "__main__":
