@@ -3,6 +3,7 @@
 - [Setup and input data](USAGE.md) covers installation, core inputs,
   role semantics (including `undirected`), detector options, assumptions,
   and verification.
+- [Python API](api/README.md) describes imports, result keys and helper interfaces.
 - [Worked examples](EXAMPLES.md) cover chain, fork, and collider
   identifiability, an action–perception loop, the autocorrelation pitfall,
   order sensitivity, the nonlinear failure mode, and effect estimation.
