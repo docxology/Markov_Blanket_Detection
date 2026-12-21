@@ -54,7 +54,8 @@ print(detector.detect_roles(2))
 | `children` | oriented edges out of the target (`target -> j`) |
 | `undirected` | adjacent variables whose direction the data do not identify |
 | `spouses` | non-adjacent co-parents of an oriented child |
-| `blanket` | union of all of the above |
+| `neighbors` | parents, children and undirected neighbors (`detect_roles` only) |
+| `blanket` | neighbors and spouses |
 | `internal` / `external` | the target itself; everything outside the blanket (`classify_nodes` only) |
 
 **Read `blanket` first.** Under faithfulness, blanket membership is
@@ -64,7 +65,7 @@ stays `undirected`, because `a <- b <- c` implies the same independencies. Only
 unshielded colliders and the edges that Meek's rules derive from them are
 oriented. `detect_blanket(target)` returns just the oriented
 `(parents, children, spouses)`, kept for backwards compatibility. Use
-`detect_roles` when you need the whole blanket.
+`detect_roles` when you need the whole blanket. See the [Python API](api/README.md) for the result schemas.
 
 ### Options
 
@@ -104,7 +105,7 @@ from framework.markov_blanket import DynamicMarkovBlanket
 
 dmb = DynamicMarkovBlanket(frame, time_column="time", lag=1)
 result = dmb.detect_dynamic_blanket(target_idx=0)
-result["dynamic_components"]["current"]  # contemporaneous roles (as above)
+result["dynamic_components"]["current"]  # parents, children, spouses and undirected
 result["dynamic_components"]["lag_1"]    # lagged roles; never 'undirected'
 ```
 
@@ -115,8 +116,9 @@ For each lag `k`, the lag-`k` roles are:
 - **spouses**: other drivers `j_{t-k}` of those children.
 
 By default (`lag_conditioning='past'`), each lagged test conditions on every
-other stacked past column. This is a Granger-style test, so an autocorrelated
-driver does not create spurious lags. `lag_conditioning='pairwise'` keeps the
+other stacked past column. This Granger-style test can reduce spurious lags
+from autocorrelation, as shown in the [worked example](EXAMPLES.md#3-an-autocorrelated-driver-pull-request-3).
+`lag_conditioning='pairwise'` keeps the
 unconditioned tests contributed in pull request 3. With too few rows to
 condition on the whole past, the detector warns and falls back to pairwise
 tests. Contemporaneous variables are not conditioned on, so a lagged child
