@@ -16,10 +16,15 @@ produced no parent labels across all 200 benchmark graphs, and every
 worked-example result. Full runs also assert the qualitative calibration
 findings of Section 5.
 
-`docs/manuscript/reference_results.json` records every table behind
-Sections 4 and 5. Running the script with `--compare` against that file
-checks a fresh run within a tolerance of 0.02 per rate. Timings are excluded
-from the comparison. The full run takes about three minutes on one CPU core.
+`docs/manuscript/reference_results.json` stores the configuration and
+eleven benchmark, calibration, and recovery summaries. The repository
+guide at `docs/REFERENCE_RESULTS.md` maps their fields to the generators
+and manuscript sections. The full generated result also
+contains the fixture and worked-example records checked by assertions.
+With `--compare`, the script matches generated rows to reference keys
+and checks eligible numerical estimates within an absolute tolerance of
+0.02. The comparison excludes timings, uncertainty columns, and
+replication counts.
 `docs/manuscript/render_preview.sh` turns the sources into a self-contained
 HTML file and, where Chrome or Chromium is installed, a PDF.
 

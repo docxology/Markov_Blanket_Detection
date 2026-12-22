@@ -35,8 +35,10 @@ roles = MarkovBlanket(data).detect_roles(target_idx=2)
 
 All 93 unit tests pass (`python DMBD/run_tests.py`). Version 0.2.0 replaced
 a heuristic whose orientation step could never report a parent. The
-[manuscript](docs/manuscript/README.md) quantifies the change across
-200 random graphs:
+[manuscript](docs/manuscript/README.md) quantifies the change with
+40 static graph replicates at each of five sample sizes (200 total).
+The [benchmark reference](docs/manuscript/reference_results.json) records
+both studies:
 
 - blanket *F*₁ rises from 0.81 to 0.93 as *n* grows from 100 to 2000, where
   the old heuristic stayed at 0.83–0.85;
@@ -60,6 +62,8 @@ See the [changelog](CHANGELOG.md) for details and API notes.
 - [Technical manuscript](docs/manuscript/README.md): theory (identifiability
   propositions), methods, fixture and benchmark results, limitations, and the
   one-command reproduction.
+- [Reference results guide](docs/REFERENCE_RESULTS.md): table fields,
+  seeds and comparison scope.
 - [Archived analysis outputs](DMBD/output/): historical runs, kept unchanged.
 
 ## Acknowledgments
