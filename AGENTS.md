@@ -23,7 +23,7 @@ Verified against disk 2026-08-31 (`ls`, repo `README.md`, `git remote -v`).
   manuscript number and figure).
 - `DMBD/framework/estimation.py` — OLS coefficient estimation used by
   `estimate_parent_coefficients` / `estimate_lag_coefficients`.
-- `DMBD/tests/` — 93 unittest cases; `DMBD/output/` — historical archive (do
+- `DMBD/tests/` — 105 unittest cases; `DMBD/output/` — historical archive (do
   not overwrite; fresh test runs go to git-ignored `DMBD/output/test_run/`).
 - `docs/` — usage, worked examples (`EXAMPLES.md`), synthetic data
   (`SYNTHETIC_DATA.md`), gridworld guide, manuscript (`docs/manuscript/`,
@@ -50,7 +50,7 @@ Verified against disk 2026-08-31 (`ls`, repo `README.md`, `git remote -v`).
 - **Backlog (canonical):** `TODO.md` — add findings there, one line each.
 - **Run tests:** `python DMBD/run_tests.py` from any directory (needs the
   `DMBD/.venv` environment from the [setup guide](docs/USAGE.md); ffmpeg for
-  the MP4 tests). Verified 2026-12-01: 93 tests, 0 failures.
+  the MP4 tests). Verified 2026-12-23: 105 tests, 0 failures.
 - **Regenerate manuscript numbers:** `PYTHONPATH=DMBD python
   DMBD/benchmarks/run_manuscript_analysis.py --compare docs/manuscript/reference_results.json`
   (~3 min; asserts fixture, example and calibration claims; compares 11 tables within 0.02).

@@ -10,7 +10,7 @@ import torch
 from framework.data_partitioning import DataPartitioning
 
 
-class TestDataPartitioning:
+class TestDataPartitioning(unittest.TestCase):
     """Tests for the DataPartitioning class."""
     
     def setUp(self):
@@ -114,6 +114,19 @@ class TestDataPartitioning:
         # Check types
         self.assertIsInstance(temporal['history'], pd.DataFrame)
         self.assertIsInstance(temporal['future'], pd.DataFrame)
+
+        # 10 time points with n_history=2 give 8 paired blocks of 10 rows.
+        self.assertEqual(temporal['history'].shape, (80, 10))
+        self.assertEqual(temporal['future'].shape, (80, 5))
+        self.assertFalse(temporal['history'].isna().any().any())
+
+        # The first block pairs time 1 (lag 1) with time 0 (lag 2).
+        np.testing.assert_allclose(temporal['history'].iloc[:10, :5].values,
+                                   self.data.iloc[10:20].values)
+        np.testing.assert_allclose(temporal['history'].iloc[:10, 5:].values,
+                                   self.data.iloc[0:10].values)
+        np.testing.assert_allclose(temporal['future'].iloc[:10].values,
+                                   self.data.iloc[20:30].values)
         
         # Test with return_tensors=True
         temporal_tensors = dp_time.create_temporal_partition(
@@ -123,6 +136,19 @@ class TestDataPartitioning:
         # Check types
         self.assertIsInstance(temporal_tensors['history'], torch.Tensor)
         self.assertIsInstance(temporal_tensors['future'], torch.Tensor)
+        self.assertEqual(tuple(temporal_tensors['history'].shape), (80, 10))
+        self.assertEqual(tuple(temporal_tensors['future'].shape), (80, 5))
+
+    def test_create_temporal_partition_rejects_invalid_history(self):
+        """n_history must leave at least one future time point."""
+        data_with_time = self.data.copy()
+        data_with_time['time'] = np.repeat(np.arange(10), 10)
+        dp_time = DataPartitioning(data_with_time)
+
+        with self.assertRaises(ValueError):
+            dp_time.create_temporal_partition('time', n_history=0)
+        with self.assertRaises(ValueError):
+            dp_time.create_temporal_partition('time', n_history=10)
     
     def test_partition_by_markov_blanket(self):
         """Test partition_by_markov_blanket method."""
@@ -182,8 +208,13 @@ class TestDataPartitioning:
         self.assertEqual(stats['mean'].shape, (5,))
         self.assertEqual(stats['std'].shape, (5,))
         
-        # Check values
-        self.assertAlmostEqual(stats['mean'][0], 0.0, places=1)  # X0 has mean close to 0
+        # Check values against the empirical statistics
+        values = self.data.values
+        np.testing.assert_allclose(stats['mean'], values.mean(axis=0))
+        np.testing.assert_allclose(stats['std'], values.std(axis=0))
+        np.testing.assert_allclose(stats['median'], np.median(values, axis=0))
+        np.testing.assert_allclose(stats['min'], values.min(axis=0))
+        np.testing.assert_allclose(stats['max'], values.max(axis=0))
     
     def test_constructor_with_tensor(self):
         """Test constructor with tensor input."""

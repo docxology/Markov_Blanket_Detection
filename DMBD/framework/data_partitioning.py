@@ -119,7 +119,14 @@ class DataPartitioning:
             
         Returns:
             temporal_partition: Dictionary with 'history' and 'future' keys
+
+        Raises:
+            ValueError: If ``n_history`` is not positive or there are not
+                more time points than history steps.
         """
+        if n_history < 1:
+            raise ValueError("n_history must be at least 1")
+
         # Extract time information
         if isinstance(self.data, pd.DataFrame):
             if isinstance(time_column, str):
@@ -139,7 +146,12 @@ class DataPartitioning:
         # Get unique time points and sort them
         unique_times = np.unique(time_values)
         unique_times.sort()
-        
+
+        if len(unique_times) <= n_history:
+            raise ValueError(
+                f"need more than n_history={n_history} distinct time points; "
+                f"got {len(unique_times)}")
+
         # Create history and future partitions
         history_data = []
         future_data = []
@@ -148,7 +160,10 @@ class DataPartitioning:
             # Get current time point
             current_time = unique_times[t_idx]
             current_mask = time_values == current_time
-            current_data = data_no_time.iloc[current_mask] if isinstance(data_no_time, pd.DataFrame) else data_no_time[current_mask]
+            if isinstance(data_no_time, pd.DataFrame):
+                current_data = data_no_time.iloc[current_mask].reset_index(drop=True)
+            else:
+                current_data = data_no_time[current_mask]
             
             # Add to future data
             future_data.append(current_data)
@@ -158,10 +173,15 @@ class DataPartitioning:
             for h_idx in range(1, n_history + 1):
                 history_time = unique_times[t_idx - h_idx]
                 history_mask = time_values == history_time
-                history_data_point = data_no_time.iloc[history_mask] if isinstance(data_no_time, pd.DataFrame) else data_no_time[history_mask]
+                if isinstance(data_no_time, pd.DataFrame):
+                    history_data_point = data_no_time.iloc[history_mask].reset_index(drop=True)
+                else:
+                    history_data_point = data_no_time[history_mask]
                 history_for_current.append(history_data_point)
             
-            # Combine history for current time point
+            # Combine history for current time point. Slices are paired by row
+            # position, so resetting the index prevents pandas from aligning on
+            # the original (disjoint) index labels.
             if isinstance(data_no_time, pd.DataFrame):
                 combined_history = pd.concat(history_for_current, axis=1)
             else:
@@ -172,8 +192,8 @@ class DataPartitioning:
         
         # Combine all time points
         if isinstance(data_no_time, pd.DataFrame) and not return_tensors:
-            combined_history = pd.concat(history_data)
-            combined_future = pd.concat(future_data)
+            combined_history = pd.concat(history_data, ignore_index=True)
+            combined_future = pd.concat(future_data, ignore_index=True)
         else:
             if isinstance(data_no_time, pd.DataFrame):
                 # Convert to tensors
