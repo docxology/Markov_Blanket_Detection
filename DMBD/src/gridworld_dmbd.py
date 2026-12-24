@@ -142,11 +142,13 @@ class GridworldMarkovAnalyzer:
         # Get the column name for this cell
         column_name = f'cell_{row}_{col}'
         
-        # Get the column index in the DataFrame
-        if column_name not in self.analysis_df.columns:
-            raise ValueError(f"Column {column_name} not found in DataFrame. Available columns: {self.analysis_df.columns}")
-        
-        column_idx = self.analysis_df.columns.get_loc(column_name)
+        # Get the column index among the non-time variables: DMBDAnalyzer
+        # drops the time column before numbering variables.
+        non_time_columns = [c for c in self.analysis_df.columns if c != 'time']
+        if column_name not in non_time_columns:
+            raise ValueError(f"Column {column_name} not found in DataFrame. Available columns: {non_time_columns}")
+
+        column_idx = non_time_columns.index(column_name)
         
         # Run the full analysis
         results = self.analyzer.analyze_target(

@@ -118,6 +118,7 @@ if [ "$QUICK_MODE" = true ]; then
   echo -e "${YELLOW}Running in quick mode with reduced parameters...${NC}"
   GRID_SIZE="15 15"
   TIME_POINTS=30
+  RADIUS=5.0
   OUTPUT_DIR="${OUTPUT_DIR}/quick_mode"
 fi
 

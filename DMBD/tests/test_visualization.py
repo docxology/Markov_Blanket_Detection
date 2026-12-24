@@ -95,6 +95,21 @@ class TestMarkovBlanketVisualizer(unittest.TestCase):
         
         # Close figure to free memory
         plt.close(fig)
+
+    def test_plot_temporal_dynamics_orders_lag_keys_numerically(self):
+        """Lag blocks must be ordered numerically (lag_2 before lag_10)."""
+        dmb = DynamicMarkovBlanket(self.data, lag=10)
+        dynamic_classes = {
+            key: {'internal': [0], 'blanket': [], 'external': [1, 2, 3, 4]}
+            for key in ['current'] + [f'lag_{k}' for k in range(1, 11)]
+        }
+        dmb.classify_dynamic_nodes = lambda target_idx: dynamic_classes
+
+        fig = self.visualizer.plot_temporal_dynamics(dmb, target_idx=0)
+        labels = [tick.get_text() for tick in fig.axes[0].get_xticklabels()]
+
+        self.assertEqual(labels, ['current'] + [f'lag_{k}' for k in range(1, 11)])
+        plt.close(fig)
     
     def test_plot_information_flow(self):
         """Test plot_information_flow method."""

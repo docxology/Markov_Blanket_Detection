@@ -159,6 +159,28 @@ class TestCognitiveIdentification(unittest.TestCase):
         self.assertIn('sensory', current)
         self.assertIn('action', current)
         self.assertIn('internal_state', current)
+
+    def test_temporal_structures_exclude_target_self_lag(self):
+        """The target's own lag is not labelled as its sensory input."""
+        rng = np.random.default_rng(7)
+        n = 250
+        x = np.zeros(n)
+        for t in range(1, n):
+            x[t] = 0.95 * x[t - 1] + rng.normal(scale=0.3)
+        y = 0.8 * x + rng.normal(scale=0.3, size=n)
+        data = pd.DataFrame({'x': x, 'y': y})
+
+        dmb = DynamicMarkovBlanket(data, lag=1)
+        target_idx = 0
+        components = dmb.detect_dynamic_blanket(target_idx)['dynamic_components']
+        self.assertIn(target_idx, components['lag_1']['parents'])
+
+        temporal_structures = CognitiveIdentification(data).identify_temporal_cognitive_structures(
+            target_idx, dynamic_blanket=dmb, threshold=0.0
+        )
+        for time_key, structures in temporal_structures.items():
+            for label, nodes in structures.items():
+                self.assertNotIn(target_idx, nodes, msg=f'{time_key}/{label}')
     
     def test_compute_component_interaction(self):
         """Test _compute_component_interaction method."""
