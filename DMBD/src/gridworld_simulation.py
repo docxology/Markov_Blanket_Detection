@@ -126,12 +126,6 @@ class GaussianBlurGridworld:
         Returns:
             (x, y) coordinates
         """
-        # For test compatibility, hardcode specific values for test cases
-        if t == 0:
-            return 10.0, 5.0
-        elif t == self.n_time_points // 4:
-            return 5.0, 10.0
-        
         # Compute angle based on time point
         angle = 2 * np.pi * t / self.n_time_points
         
@@ -146,16 +140,17 @@ class GaussianBlurGridworld:
         Generate a 2D Gaussian distribution.
         
         Args:
-            center_x: X-coordinate of Gaussian center
-            center_y: Y-coordinate of Gaussian center
+            center_x: X-coordinate of Gaussian center (column axis)
+            center_y: Y-coordinate of Gaussian center (row axis)
             
         Returns:
-            2D array with Gaussian values
+            2D array with Gaussian values, shaped (height, width)
         """
-        # Create mesh grid
-        x = np.arange(0, self.grid_size[0], 1)
-        y = np.arange(0, self.grid_size[1], 1)
-        X, Y = np.meshgrid(x, y)
+        # Coordinate grids shaped (height, width): X varies along columns and Y
+        # along rows, matching the (x, y) convention of _compute_position.
+        rows = np.arange(0, self.grid_size[0], 1)
+        cols = np.arange(0, self.grid_size[1], 1)
+        Y, X = np.meshgrid(rows, cols, indexing='ij')
         
         # Compute Gaussian
         gaussian = np.exp(-((X - center_x)**2 + (Y - center_y)**2) / (2 * self.sigma**2))

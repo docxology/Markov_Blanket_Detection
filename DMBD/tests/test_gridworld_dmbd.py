@@ -58,16 +58,43 @@ class TestGaussianBlurGridworld(unittest.TestCase):
         self.assertTrue(np.all(data <= 1))
     
     def test_compute_position(self):
-        """Test computation of Gaussian position."""
-        # For time point 0, position should be at radius along x-axis
-        x, y = self.simulation._compute_position(0)
-        self.assertAlmostEqual(x, 10.0, places=4)  # center_x + radius
-        self.assertAlmostEqual(y, 5.0, places=4)  # center_y
-        
-        # For time point 1/4 of the way around, position should be along y-axis
-        x, y = self.simulation._compute_position(self.n_time_points // 4)
-        self.assertAlmostEqual(x, 5.0, places=4)  # center_x
-        self.assertAlmostEqual(y, 10.0, places=4)  # center_y + radius
+        """The Gaussian follows the configured circle for every time point."""
+        radius = self.simulation.radius
+        center_row, center_col = self.simulation.center
+        positions = []
+        for t in range(self.n_time_points):
+            angle = 2 * np.pi * t / self.n_time_points
+            x, y = self.simulation._compute_position(t)
+            self.assertAlmostEqual(x, center_col + radius * np.cos(angle), places=4)
+            self.assertAlmostEqual(y, center_row + radius * np.sin(angle), places=4)
+            # Every position lies exactly on the configured circle.
+            self.assertAlmostEqual(
+                (x - center_col) ** 2 + (y - center_row) ** 2,
+                radius ** 2, places=4)
+            positions.append((x, y))
+
+        # Successive positions move by at most one chord of the angular step.
+        max_step = 2 * radius * np.sin(np.pi / self.n_time_points)
+        for (x0, y0), (x1, y1) in zip(positions, positions[1:]):
+            self.assertLessEqual(np.hypot(x1 - x0, y1 - y0), max_step + 1e-6)
+
+    def test_non_square_grid(self):
+        """Rectangular grids keep (height, width) shape and peak placement."""
+        simulation = GaussianBlurGridworld(
+            grid_size=(5, 10),
+            n_time_points=3,
+            radius=1.0,
+            sigma=0.5,
+            use_torch=False,
+            output_dir=self.temp_dir,
+        )
+        data = simulation.run_simulation()
+        self.assertEqual(data.shape, (3, 5, 10))
+
+        gaussian = simulation._generate_gaussian(3.0, 1.0)
+        self.assertEqual(gaussian.shape, (5, 10))
+        self.assertEqual(
+            np.unravel_index(np.argmax(gaussian), gaussian.shape), (1, 3))
     
     def test_generate_gaussian(self):
         """Test generation of Gaussian distribution."""

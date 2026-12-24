@@ -423,6 +423,31 @@ class TestDynamicMarkovBlanket(unittest.TestCase):
         self.assertEqual(components['lag_1'],
                          {'parents': [], 'children': [], 'spouses': [], 'undirected': []})
 
+    def test_target_is_excluded_from_its_own_lagged_blanket(self):
+        """A self-lag stays in lag parents but not in the lagged blanket."""
+        rng = np.random.default_rng(0)
+        n = 400
+        x, y = np.zeros(n), np.zeros(n)
+        z = rng.normal(size=n)
+        for t in range(1, n):
+            x[t] = 0.8 * x[t - 1] + rng.normal()
+            y[t] = 0.9 * x[t - 1] + 0.3 * rng.normal()
+        dmb = DynamicMarkovBlanket(pd.DataFrame({'x': x, 'y': y, 'z': z}), lag=1)
+
+        detected = dmb.detect_dynamic_blanket(0)
+        self.assertIn(0, detected['dynamic_components']['lag_1']['parents'])
+        self.assertNotIn(0, detected['dynamic_classifications']['lag_1']['blanket'])
+
+        for split in dmb.classify_dynamic_nodes(0).values():
+            self.assertEqual(split['internal'], [0])
+            self.assertNotIn(0, split['blanket'])
+            internal, blanket, external = (set(split[k])
+                                           for k in ('internal', 'blanket', 'external'))
+            self.assertTrue(internal.isdisjoint(blanket))
+            self.assertTrue(internal.isdisjoint(external))
+            self.assertTrue(blanket.isdisjoint(external))
+            self.assertEqual(internal | blanket | external, set(range(3)))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -33,7 +33,7 @@ roles = MarkovBlanket(data).detect_roles(target_idx=2)
 
 ## Status (v0.2.0)
 
-All 93 unit tests pass (`python DMBD/run_tests.py`). Version 0.2.0 replaced
+All 105 unit tests pass (`python DMBD/run_tests.py`). Version 0.2.0 replaced
 a heuristic whose orientation step could never report a parent. The
 [manuscript](docs/manuscript/README.md) quantifies the change with
 40 static graph replicates at each of five sample sizes (200 total).

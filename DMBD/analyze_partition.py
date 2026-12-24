@@ -17,6 +17,34 @@ import torch
 import argparse
 from matplotlib.colors import LinearSegmentedColormap
 
+def _infer_grid_shape(columns):
+    """Infer ``(height, width)`` from ``cell_<row>_<col>`` column names."""
+    cells = set()
+    for column in columns:
+        if not column.startswith('cell_'):
+            continue
+        parts = column.split('_')
+        if len(parts) != 3:
+            continue
+        try:
+            cells.add((int(parts[1]), int(parts[2])))
+        except ValueError:
+            continue
+    if not cells:
+        raise ValueError(
+            "cannot infer grid shape: expected 'cell_<row>_<col>' columns")
+    height = max(row for row, _ in cells) + 1
+    width = max(col for _, col in cells) + 1
+    if len(cells) != height * width:
+        raise ValueError(
+            f"columns do not form a complete {height}x{width} grid "
+            f"({len(cells)} cells present)")
+    return height, width
+
+def _ratio(numerator, denominator):
+    """Return ``numerator / denominator`` or 0.0 when the denominator is zero."""
+    return numerator / denominator if denominator else 0.0
+
 def analyze_partition(data_path, partition_img_path, time_point, output_dir):
     """
     Analyze a PyTorch-inferred Markov Blanket partition.
@@ -32,7 +60,7 @@ def analyze_partition(data_path, partition_img_path, time_point, output_dir):
     
     # Load simulation data
     data = pd.read_csv(data_path)
-    grid_shape = (20, 20)  # Assuming 20x20 grid
+    grid_shape = _infer_grid_shape(data.columns)
     
     # Reshape data to grid
     frame_data = data.loc[data['time'] == time_point].drop('time', axis=1).values.reshape(grid_shape)
@@ -170,8 +198,11 @@ def analyze_partition(data_path, partition_img_path, time_point, output_dir):
     external_low_overlap = np.sum(external_mask & low_density_mask)
     
     # Calculate precision and recall
-    internal_high_recall = internal_high_overlap / n_high_density if n_high_density > 0 else 0
-    internal_precision = internal_high_overlap / n_internal if n_internal > 0 else 0
+    internal_high_recall = _ratio(internal_high_overlap, n_high_density)
+    internal_precision = _ratio(internal_high_overlap, n_internal)
+    internal_f1 = (2 * internal_precision * internal_high_recall
+                   / (internal_precision + internal_high_recall)
+                   if (internal_precision + internal_high_recall) > 0 else 0.0)
     
     # Verify topological constraints
     # 1. Check if internal states form a single connected component
@@ -197,30 +228,31 @@ def analyze_partition(data_path, partition_img_path, time_point, output_dir):
         
         f.write('Overlap Metrics:\n')
         f.write('  Internal states:\n')
-        f.write(f'    High density: {internal_high_overlap} ({internal_high_overlap/n_internal:.2%} of internal)\n')
-        f.write(f'    Medium density: {internal_medium_overlap} ({internal_medium_overlap/n_internal:.2%} of internal)\n')
-        f.write(f'    Low density: {internal_low_overlap} ({internal_low_overlap/n_internal:.2%} of internal)\n')
+        f.write(f'    High density: {internal_high_overlap} ({_ratio(internal_high_overlap, n_internal):.2%} of internal)\n')
+        f.write(f'    Medium density: {internal_medium_overlap} ({_ratio(internal_medium_overlap, n_internal):.2%} of internal)\n')
+        f.write(f'    Low density: {internal_low_overlap} ({_ratio(internal_low_overlap, n_internal):.2%} of internal)\n')
         
         f.write('  Blanket states:\n')
-        f.write(f'    High density: {blanket_high_overlap} ({blanket_high_overlap/n_blanket:.2%} of blanket)\n')
-        f.write(f'    Medium density: {blanket_medium_overlap} ({blanket_medium_overlap/n_blanket:.2%} of blanket)\n')
-        f.write(f'    Low density: {blanket_low_overlap} ({blanket_low_overlap/n_blanket:.2%} of blanket)\n')
+        f.write(f'    High density: {blanket_high_overlap} ({_ratio(blanket_high_overlap, n_blanket):.2%} of blanket)\n')
+        f.write(f'    Medium density: {blanket_medium_overlap} ({_ratio(blanket_medium_overlap, n_blanket):.2%} of blanket)\n')
+        f.write(f'    Low density: {blanket_low_overlap} ({_ratio(blanket_low_overlap, n_blanket):.2%} of blanket)\n')
         
         f.write('  External states:\n')
-        f.write(f'    High density: {external_high_overlap} ({external_high_overlap/n_external:.2%} of external)\n')
-        f.write(f'    Medium density: {external_medium_overlap} ({external_medium_overlap/n_external:.2%} of external)\n')
-        f.write(f'    Low density: {external_low_overlap} ({external_low_overlap/n_external:.2%} of external)\n\n')
+        f.write(f'    High density: {external_high_overlap} ({_ratio(external_high_overlap, n_external):.2%} of external)\n')
+        f.write(f'    Medium density: {external_medium_overlap} ({_ratio(external_medium_overlap, n_external):.2%} of external)\n')
+        f.write(f'    Low density: {external_low_overlap} ({_ratio(external_low_overlap, n_external):.2%} of external)\n\n')
         
         f.write('Precision and Recall for Internal States vs High Density:\n')
         f.write(f'  Recall: {internal_high_recall:.2%} of high-density cells are classified as internal\n')
         f.write(f'  Precision: {internal_precision:.2%} of cells classified as internal are high-density\n')
-        f.write(f'  F1 Score: {2 * internal_precision * internal_high_recall / (internal_precision + internal_high_recall):.2%} if both > 0 else 0\n')
+        f.write(f'  F1 Score: {internal_f1:.2%}\n')
     
     print(f'Metrics saved to {metrics_path}')
     
     return {
         'internal_recall': internal_high_recall, 
         'internal_precision': internal_precision,
+        'internal_f1': internal_f1,
         'n_internal': n_internal,
         'n_blanket': n_blanket,
         'n_external': n_external,

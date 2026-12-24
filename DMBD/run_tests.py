@@ -44,12 +44,29 @@ def setup_logging(log_file: Path) -> logging.Logger:
     return logger
 
 
+def _iter_tests(suite):
+    """Yield individual test cases from a (possibly nested) TestSuite."""
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from _iter_tests(test)
+        else:
+            yield test
+
+
 def run_tests(output_dir: Path, logger: logging.Logger, pattern: str = 'test_*.py'):
     """Discover and run the test suite; return the unittest result."""
     start_time = time.time()
     logger.info("Running DMBD framework tests...")
     suite = unittest.defaultTestLoader.discover(str(HERE / 'tests'), pattern=pattern,
                                                 top_level_dir=str(HERE / 'tests'))
+
+    collected_modules = {test.__class__.__module__.rsplit('.', 1)[-1]
+                         for test in _iter_tests(suite)}
+    empty_modules = [path.stem for path in sorted((HERE / 'tests').glob(pattern))
+                     if path.stem not in collected_modules]
+    for module in empty_modules:
+        logger.error("Test module %s contributed zero tests (classes must "
+                     "inherit from unittest.TestCase)", module)
 
     with open(output_dir / 'test_results.txt', 'w') as stream:
         result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
@@ -81,10 +98,11 @@ def run_tests(output_dir: Path, logger: logging.Logger, pattern: str = 'test_*.p
         f"Errors: {len(result.errors)}",
         f"Failures: {len(result.failures)}",
         f"Skipped: {len(result.skipped)}",
-        f"Success: {bool(result.testsRun) and result.wasSuccessful()}",
+        f"Empty test modules: {', '.join(empty_modules) if empty_modules else 'none'}",
+        f"Success: {bool(result.testsRun) and result.wasSuccessful() and not empty_modules}",
     ]
     (output_dir / 'test_summary.txt').write_text('\n'.join(summary) + '\n')
-    return result
+    return result, empty_modules
 
 
 def main(argv=None) -> int:
@@ -102,9 +120,9 @@ def main(argv=None) -> int:
     logger.info("DMBD Test Suite started")
     logger.info(f"Output directory: {output_dir}")
 
-    result = run_tests(output_dir, logger, args.pattern)
+    result, empty_modules = run_tests(output_dir, logger, args.pattern)
     logger.info("DMBD Test Suite completed")
-    return 0 if result.testsRun and result.wasSuccessful() else 1
+    return 0 if (result.testsRun and result.wasSuccessful() and not empty_modules) else 1
 
 
 if __name__ == "__main__":

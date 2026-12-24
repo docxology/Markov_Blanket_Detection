@@ -714,10 +714,16 @@ class DynamicMarkovBlanket(MarkovBlanket):
     def _create_dynamic_classifications(self, target_idx: int,
                                         dynamic_blanket: Dict[str, Dict[str, List[int]]]
                                         ) -> Dict[str, Dict[str, List[int]]]:
-        """Internal / blanket / external split for each time key."""
+        """Internal / blanket / external split for each time key.
+
+        A node's own lag (a self-parent) remains in the reported ``parents``
+        so lag-coefficient estimation can use it, but the target is never a
+        member of its own blanket: the split is pairwise disjoint and complete.
+        """
         classifications = {}
         for key, comps in dynamic_blanket.items():
-            members = sorted(set().union(*(comps.get(role, []) for role in ROLE_KEYS)))
+            members = sorted(set().union(*(comps.get(role, []) for role in ROLE_KEYS))
+                             - {target_idx})
             classifications[key] = {
                 'internal': [target_idx],
                 'blanket': members,
