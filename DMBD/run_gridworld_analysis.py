@@ -95,6 +95,20 @@ def parse_args():
     return parser.parse_args()
 
 
+QUICK_MODE_GRID_SIZE = [15, 15]
+QUICK_MODE_TIME_POINTS = 30
+QUICK_MODE_RADIUS = 5.0
+
+
+def apply_quick_mode(args):
+    """Reduce the simulation to a small, in-bounds quick-mode configuration."""
+    args.grid_size = list(QUICK_MODE_GRID_SIZE)
+    args.time_points = QUICK_MODE_TIME_POINTS
+    args.radius = QUICK_MODE_RADIUS
+    args.output_dir = os.path.join(args.output_dir, 'quick_mode')
+    return args
+
+
 def main():
     """Run the gridworld DMBD analysis."""
     args = parse_args()
@@ -107,9 +121,7 @@ def main():
     # Apply quick mode if requested
     if args.quick_mode:
         print("\nRunning in quick mode with reduced parameters...")
-        args.grid_size = [15, 15]
-        args.time_points = 30
-        args.output_dir = os.path.join(args.output_dir, 'quick_mode')
+        apply_quick_mode(args)
         
     # Prepare output directory
     os.makedirs(args.output_dir, exist_ok=True)

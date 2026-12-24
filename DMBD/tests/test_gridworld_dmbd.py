@@ -9,6 +9,7 @@ import unittest
 import os
 import shutil
 import tempfile
+import random
 import numpy as np
 import pandas as pd
 import torch
@@ -149,6 +150,20 @@ class TestGaussianBlurGridworld(unittest.TestCase):
         # Check that all indices are valid
         for idx in cells:
             self.assertTrue(0 <= idx < self.grid_size[0] * self.grid_size[1])
+
+    def test_select_representative_cells_preserves_global_random_state(self):
+        """Selection must not reseed Python's global RNG."""
+        for n_cells in (3, 4):
+            random.seed(123)
+            expected = [random.random() for _ in range(5)]
+            random.seed(123)
+
+            first = self.simulation.select_representative_cells(n_cells)
+            actual = [random.random() for _ in range(5)]
+            second = self.simulation.select_representative_cells(n_cells)
+
+            self.assertEqual(expected, actual)
+            self.assertEqual(first, second)
 
 
 class TestGridworldMarkovAnalyzer(unittest.TestCase):
@@ -291,6 +306,48 @@ class TestGridworldIntegration(unittest.TestCase):
         # Check analysis outputs - updated for new partition visualization naming
         self.assertTrue('markov_partition_t0' in result['analysis'])
         self.assertTrue('markov_partition_evolution' in result['analysis'])
+
+
+class TestGridworldMarkovAnalyzerAllCells(unittest.TestCase):
+    """Covers the branch where every grid cell is analysed."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.simulation = GaussianBlurGridworld(
+            grid_size=(3, 3),
+            n_time_points=5,
+            radius=1.0,
+            sigma=0.5,
+            use_torch=False,
+            output_dir=os.path.join(self.temp_dir, 'simulation')
+        )
+        self.simulation.run_simulation()
+        self.analyzer = GridworldMarkovAnalyzer(
+            simulation=self.simulation,
+            n_representative_cells=20,
+            threshold=0.1,
+            use_torch=False,
+            output_dir=os.path.join(self.temp_dir, 'analysis')
+        )
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir)
+
+    def test_analyze_center_cell_targets_center_variable(self):
+        """The requested cell maps to its non-time variable index."""
+        self.assertEqual(len(self.analyzer.representative_cells), 9)
+        captured = {}
+
+        def spy(target_idx, **kwargs):
+            captured['target_idx'] = target_idx
+            return {'markov_blanket': {}, 'dynamic_markov_blanket': {}}
+
+        self.analyzer.analyzer.analyze_target = spy
+        self.analyzer.analyze_center_cell()
+
+        target_idx = captured['target_idx']
+        columns = list(self.analyzer.analyzer.static_data.columns)
+        self.assertEqual(columns[target_idx], 'cell_1_1')
 
 
 if __name__ == '__main__':

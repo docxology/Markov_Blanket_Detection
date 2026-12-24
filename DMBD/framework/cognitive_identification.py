@@ -251,17 +251,24 @@ class CognitiveIdentification:
         corr = dynamic_blanket.lagged_corr_matrix
         temporal_structures = {}
         for time_key, components in dynamic_components.items():
+            # A node's own lag stays in the raw lag components so coefficient
+            # estimation can use it, but the target is never a member of its
+            # own blanket or cognitive labels.
+            roles = {
+                key: [node for node in nodes if node != target_idx]
+                for key, nodes in components.items()
+            }
             if time_key == 'current':
                 strength = {node: dynamic_blanket.compute_mutual_information(target_idx, node)
-                            for node in components['parents'] + components['children']}
+                            for node in roles['parents'] + roles['children']}
             else:
                 k = int(time_key.split('_')[1])
                 strength = {node: gaussian_mi(corr[target_idx, k * n_vars + node])
-                            for node in components['parents']}
+                            for node in roles['parents']}
                 strength.update({node: gaussian_mi(corr[node, k * n_vars + target_idx])
-                                 for node in components['children']})
+                                 for node in roles['children']})
             temporal_structures[time_key] = self._structures_from_roles(
-                components, strength, threshold)
+                roles, strength, threshold)
 
         return temporal_structures
     

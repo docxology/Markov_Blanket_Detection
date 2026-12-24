@@ -320,8 +320,12 @@ class MarkovBlanketVisualizer:
         for time_key, classes in dynamic_classes.items():
             metrics[time_key] = metric_func(classes)
         
-        # Extract time points and sort
-        time_points = sorted(metrics.keys())
+        # Extract time points and sort numerically (lag_2 before lag_10)
+        time_points = sorted(
+            metrics.keys(),
+            key=lambda key: (key != 'current',
+                             int(key.split('_')[1]) if key.startswith('lag_') else 0),
+        )
         
         # Extract metric types
         metric_types = list(next(iter(metrics.values())).keys())

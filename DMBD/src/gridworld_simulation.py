@@ -413,15 +413,15 @@ class GaussianBlurGridworld:
         # Ensure we have exactly n_cells
         if len(selected_cells) > n_cells:
             # Remove random cells until we have n_cells
-            random.seed(42)  # For reproducibility
-            random.shuffle(selected_cells)
+            rng = random.Random(42)  # For reproducibility
+            rng.shuffle(selected_cells)
             selected_cells = selected_cells[:n_cells]
         elif len(selected_cells) < n_cells:
             # Add random cells until we have n_cells
             all_cells = set(range(self.grid_size[0] * self.grid_size[1]))
             remaining_cells = list(all_cells - set(selected_cells))
-            random.seed(42)  # For reproducibility
-            random.shuffle(remaining_cells)
+            rng = random.Random(42)  # For reproducibility
+            rng.shuffle(remaining_cells)
             selected_cells.extend(remaining_cells[:n_cells - len(selected_cells)])
         
         return selected_cells
