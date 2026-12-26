@@ -1,4 +1,5 @@
 paper:
+  version: "0.2.0"
   title: "Identifiable Markov Blanket Detection"
   subtitle: "Equivalence classes, order-independent collider rules, and past-conditioned lags in DMBD"
 
@@ -24,3 +25,16 @@ render:
     slides: false
     docx: false
     epub: false
+
+# Standard reading-order manuscript record (docxology public-repository standard).
+files:
+  - 00_abstract.md
+  - 01_introduction.md
+  - 02_background.md
+  - 03_methods.md
+  - 04_results.md
+  - 05_calibration.md
+  - 06_examples.md
+  - 07_discussion.md
+  - 08_reproducibility.md
+  - 99_references.md
