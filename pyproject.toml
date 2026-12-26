@@ -1,0 +1,6 @@
+[project]
+name = "compliance-markov-blanket-detection"
+version = "0.2.0"
+description = "DMBD is a Python and PyTorch package that estimates Markov blankets from numerical data. A blanket is a target variable's parents, children, and the other parents of its children. DMBD also estimates how blankets extend across time lags. The repository includes synthetic test fix"
+requires-python = ">=3.11"
+dependencies = []

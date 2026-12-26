@@ -31,6 +31,9 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -e "./DMBD[test]"
       - name: Unit tests
-        run: python DMBD/run_tests.py --output-dir "$RUNNER_TEMP/dmbd-tests"
+        env:
+          PYTHONPATH: DMBD
+          MPLBACKEND: Agg
+        run: python -m unittest discover -s DMBD/tests -t DMBD/tests -v
       - name: Manuscript analysis (smoke run with fixture assertions)
         run: PYTHONPATH=DMBD python DMBD/benchmarks/run_manuscript_analysis.py --quick --output-root "$RUNNER_TEMP/manuscript"

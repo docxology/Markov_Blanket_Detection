@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Adopted the docxology public-repository standard surfaces: docs tree, manuscript config/version/files, LICENSE, API/guides, compliance profile, and CI test command alignment.
+
 ## 0.2.0 — 2026-12-01
 
 ### Detector (`DMBD/framework/markov_blanket.py`)
