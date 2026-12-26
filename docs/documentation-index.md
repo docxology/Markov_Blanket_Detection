@@ -1,4 +1,4 @@
-# Documentation index — compliance-Markov_Blanket_Detection
+# Documentation index — Markov_Blanket_Detection
 
 | Document | Purpose |
 | --- | --- |

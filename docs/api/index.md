@@ -1,4 +1,4 @@
-# API index — compliance-Markov_Blanket_Detection
+# API index — Markov_Blanket_Detection
 
 Generated-by-hand starting point; refine with the repository's real public API.
 

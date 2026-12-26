@@ -1,4 +1,4 @@
-# Contributing to compliance-Markov_Blanket_Detection
+# Contributing to Markov_Blanket_Detection
 
 1. Read [AGENTS.md](AGENTS.md) and [docs/repository-standard.md](docs/repository-standard.md).
 2. Create a focused branch from `main`.
