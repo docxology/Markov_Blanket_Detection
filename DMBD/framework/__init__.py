@@ -8,7 +8,7 @@ collider and Meek-rule orientation, Granger-style lagged tests), plus
 partitioning, descriptive labelling, and visualization utilities.
 """
 
-__version__ = '0.2.0'
+__version__ = '2026.12.29'
 __all__ = [
     'MarkovBlanket', 'DynamicMarkovBlanket', 'DataPartitioning',
     'CognitiveIdentification', 'MarkovBlanketVisualizer', 'COLLIDER_RULES', 'ROLE_KEYS',

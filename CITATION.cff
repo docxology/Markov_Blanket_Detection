@@ -7,7 +7,7 @@ authors:
     given-names: Daniel Ari
     orcid: "https://orcid.org/0000-0001-6232-9096"
 repository-code: "https://github.com/docxology/Markov_Blanket_Detection"
-version: "0.2.0"
+version: "2026.12.29"
 license: CC-BY-NC-SA-4.0
 keywords:
   - Markov blanket

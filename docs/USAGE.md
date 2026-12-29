@@ -168,7 +168,7 @@ the free-energy principle's sensory, active, and internal partition.
 python DMBD/run_tests.py
 ```
 
-`DMBD/run_tests.py` discovers every module under `DMBD/tests/` (105 tests),
+`DMBD/run_tests.py` discovers every module under `DMBD/tests/`,
 works from any directory, and writes `test_results.txt`, `dmbd_tests.log`
 and `test_summary.txt` to `DMBD/output/test_run/`. That directory is
 git-ignored; pass `--output-dir` to choose another. `bash
@@ -176,7 +176,7 @@ DMBD/run_dmbd_tests.sh [DIR]` additionally renders an HTML report. Plain
 discovery also works:
 
 ```bash
-cd DMBD && MPLBACKEND=Agg python -m unittest discover -s tests -v
+PYTHONPATH=DMBD MPLBACKEND=Agg python -m unittest discover -s DMBD/tests -t DMBD/tests -v
 ```
 
 The MP4 tests need ffmpeg. Avoid writing new analyses over the tracked
