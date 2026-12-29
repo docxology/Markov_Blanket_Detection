@@ -4,6 +4,15 @@
 
 - Adopted the docxology public-repository standard surfaces: docs tree, manuscript config/version/files, LICENSE, API/guides, compliance profile, and CI test command alignment.
 
+## [2026.12.29] (planned)
+
+### Changed
+
+- Use calendar versions for development. Keep earlier release identifiers unchanged.
+- Keep T1 font encoding for pdfLaTeX and use the native Unicode math fonts with XeLaTeX.
+- Point readers to live test discovery and the CI command for the current suite.
+- Align the CodeMeta license field with `LICENSE` and `CITATION.cff` (CC-BY-NC-SA-4.0).
+
 ## 0.2.0 — 2026-12-01
 
 ### Detector (`DMBD/framework/markov_blanket.py`)

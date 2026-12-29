@@ -1,5 +1,5 @@
 paper:
-  version: "0.2.0"
+  version: "2026.12.29"
   title: "Identifiable Markov Blanket Detection"
   subtitle: "Equivalence classes, order-independent collider rules, and past-conditioned lags in DMBD"
 
@@ -10,7 +10,7 @@ authors:
 publication:
   repository_url: "https://github.com/docxology/Markov_Blanket_Detection"
   release_status: "unreleased"
-  software_version: "0.2.0"
+  software_version: "2026.12.29"
 
 metadata:
   language: "en"

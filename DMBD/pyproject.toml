@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dmbd"
-version = "0.2.0"
+version = "2026.12.29"
 description = "Dynamic Markov Blanket Detection Framework"
 # No `readme` field: the project README lives at the repository root, outside
 # this build root, so pointing at it breaks the build.

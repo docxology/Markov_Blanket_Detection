@@ -31,9 +31,13 @@ roles = MarkovBlanket(data).detect_roles(target_idx=2)
 #  'undirected': [...], 'neighbors': [...], 'blanket': [...]}
 ```
 
-## Status (v0.2.0)
+## Development version 2026.12.29
 
-All 105 unit tests pass (`python DMBD/run_tests.py`). Version 0.2.0 replaced
+Run `python DMBD/run_tests.py` to discover the current suite and report its
+results. See [local verification](docs/USAGE.md#verify-locally) for the
+command used in CI.
+
+Version 0.2.0 replaced
 a heuristic whose orientation step could never report a parent. The
 [manuscript](docs/manuscript/README.md) quantifies the change with
 40 static graph replicates at each of five sample sizes (200 total).

@@ -1,7 +1,10 @@
 # LaTeX Preamble
 
 ```latex
-\usepackage[T1]{fontenc}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+\fi
 \usepackage{amsmath}
 \usepackage{amssymb}
 \usepackage{amsthm}
