@@ -122,7 +122,8 @@ class DataPartitioning:
 
         Raises:
             ValueError: If ``n_history`` is not positive or there are not
-                more time points than history steps.
+                more time points than history steps, or if time slices in a
+                history window have different row counts.
         """
         if n_history < 1:
             raise ValueError("n_history must be at least 1")
@@ -177,6 +178,12 @@ class DataPartitioning:
                     history_data_point = data_no_time.iloc[history_mask].reset_index(drop=True)
                 else:
                     history_data_point = data_no_time[history_mask]
+                if len(history_data_point) != len(current_data):
+                    raise ValueError(
+                        f"time slices must have equal row counts for positional pairing: "
+                        f"history time {history_time} has {len(history_data_point)}, "
+                        f"current time {current_time} has {len(current_data)}"
+                    )
                 history_for_current.append(history_data_point)
             
             # Combine history for current time point. Slices are paired by row

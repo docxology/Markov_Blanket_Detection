@@ -139,6 +139,19 @@ class TestDataPartitioning(unittest.TestCase):
         self.assertEqual(tuple(temporal_tensors['history'].shape), (80, 10))
         self.assertEqual(tuple(temporal_tensors['future'].shape), (80, 5))
 
+    def test_create_temporal_partition_rejects_unequal_time_slices(self):
+        data = pd.DataFrame({"time": [0, 1, 1, 2], "value": [10, 20, 21, 30]})
+        partitioner = DataPartitioning(data)
+
+        for return_tensors in (False, True):
+            with self.subTest(return_tensors=return_tensors):
+                with self.assertRaisesRegex(
+                    ValueError, "history time 0 has 1, current time 1 has 2"
+                ):
+                    partitioner.create_temporal_partition(
+                        "time", n_history=1, return_tensors=return_tensors
+                    )
+
     def test_create_temporal_partition_rejects_invalid_history(self):
         """n_history must leave at least one future time point."""
         data_with_time = self.data.copy()
